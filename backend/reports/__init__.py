@@ -1,0 +1,1 @@
+"""Verification report generation components."""

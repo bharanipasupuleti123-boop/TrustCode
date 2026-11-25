@@ -1,0 +1,488 @@
+"""FastAPI application exposing the existing TrustCode verification engine."""
+
+from __future__ import annotations
+
+import ast
+import importlib.util
+import ipaddress
+import json
+import logging
+import os
+import re
+import tempfile
+import threading
+import uuid
+from collections import OrderedDict
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, JSONResponse, Response
+from starlette.concurrency import run_in_threadpool
+
+from backend.api.models import VerifyRequest
+from backend.requirements.extractor import extract_requirements
+from backend.reports.report_generator import (
+    generate_html_report,
+    generate_json_report,
+)
+from backend.verification.pipeline import run_pipeline
+
+
+_LOGGER = logging.getLogger(__name__)
+_MAX_REQUEST_BYTES = 2_500_000
+_MAX_ANALYSES = 500
+_REPORT_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
+_REPORT_ROOT = Path(
+    os.environ.get(
+        "TRUSTCODE_REPORT_DIR",
+        str(Path.cwd() / "trustcode-reports"),
+    ),
+).expanduser().resolve()
+_ANALYSES: OrderedDict[str, dict[str, Any]] = OrderedDict()
+_ANALYSES_LOCK = threading.Lock()
+_VERIFY_SLOTS = threading.BoundedSemaphore(
+    max(1, int(os.environ.get("TRUSTCODE_MAX_CONCURRENT_VERIFICATIONS", "2"))),
+)
+
+
+def _is_loopback_request(request: Request) -> bool:
+    if request.client is None:
+        return False
+    try:
+        return ipaddress.ip_address(request.client.host).is_loopback
+    except ValueError:
+        return False
+
+
+class RequestSizeLimitMiddleware:
+    """Bound verification request bodies before FastAPI parses their JSON."""
+
+    def __init__(self, app: Any, maximum_bytes: int) -> None:
+        self.app = app
+        self.maximum_bytes = maximum_bytes
+
+    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+        if scope["type"] != "http" or scope.get("path") not in {
+            "/api/verify",
+            "/api/analyze",
+        }:
+            await self.app(scope, receive, send)
+            return
+
+        body = bytearray()
+        more_body = True
+        while more_body:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            body.extend(message.get("body", b""))
+            if len(body) > self.maximum_bytes:
+                response = JSONResponse(
+                    status_code=413,
+                    content={
+                        "error": {
+                            "code": "request_too_large",
+                            "message": (
+                                f"Verification requests may not exceed "
+                                f"{self.maximum_bytes} bytes."
+                            ),
+                        },
+                    },
+                )
+                await response(scope, receive, send)
+                return
+            more_body = message.get("more_body", False)
+
+        delivered = False
+
+        async def replay_body() -> dict[str, Any]:
+            nonlocal delivered
+            if delivered:
+                return {"type": "http.request", "body": b"", "more_body": False}
+            delivered = True
+            return {"type": "http.request", "body": bytes(body), "more_body": False}
+
+        await self.app(scope, replay_body, send)
+
+
+app = FastAPI(
+    title="TrustCode API",
+    description=(
+        "Requirement-centred, evidence-based verification for Python software. "
+        "Verification runs through TrustCode's existing backend pipeline."
+    ),
+    version="1.0.0",
+)
+app.add_middleware(RequestSizeLimitMiddleware, maximum_bytes=_MAX_REQUEST_BYTES)
+
+_cors_origins = [
+    origin.strip()
+    for origin in os.environ.get(
+        "TRUSTCODE_CORS_ORIGINS",
+        "http://localhost:3000,http://localhost:5173,http://127.0.0.1:5173",
+    ).split(",")
+    if origin.strip()
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_cors_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
+)
+
+
+@app.middleware("http")
+async def require_loopback_api_access(request: Request, call_next: Any) -> Any:
+    if request.url.path.startswith("/api/") and not _is_loopback_request(request):
+        return JSONResponse(
+            status_code=403,
+            content={
+                "error": {
+                    "code": "local_api_only",
+                    "message": "TrustCode API endpoints accept loopback clients only.",
+                },
+            },
+        )
+    return await call_next(request)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(
+    request: Request,
+    exc: RequestValidationError,
+) -> JSONResponse:
+    del request
+    details = [
+        {
+            "location": [str(part) for part in error.get("loc", ())],
+            "message": error.get("msg", "Invalid value."),
+            "type": error.get("type", "value_error"),
+        }
+        for error in exc.errors()
+    ]
+    return JSONResponse(
+        status_code=422,
+        content={
+            "error": {
+                "code": "validation_error",
+                "message": "The verification request is invalid.",
+                "details": details,
+            },
+        },
+    )
+
+
+@app.exception_handler(Exception)
+async def unexpected_error_handler(request: Request, exc: Exception) -> JSONResponse:
+    _LOGGER.exception("Unhandled API error for %s %s", request.method, request.url.path)
+    del exc
+    return JSONResponse(
+        status_code=500,
+        content={
+            "error": {
+                "code": "internal_error",
+                "message": "The request could not be completed.",
+            },
+        },
+    )
+
+
+def _remember_analysis(analysis_id: str, result: dict[str, Any]) -> None:
+    with _ANALYSES_LOCK:
+        _ANALYSES[analysis_id] = result
+        _ANALYSES.move_to_end(analysis_id)
+        while len(_ANALYSES) > _MAX_ANALYSES:
+            _ANALYSES.popitem(last=False)
+
+
+def _report_paths(report_id: str) -> tuple[Path, Path]:
+    if _REPORT_ID_PATTERN.fullmatch(report_id) is None:
+        raise FileNotFoundError("Report not found.")
+    return (
+        _REPORT_ROOT / f"{report_id}.json",
+        _REPORT_ROOT / f"{report_id}.html",
+    )
+
+
+def _run_verification(request_data: VerifyRequest) -> dict[str, Any]:
+    requirements = extract_requirements(request_data.requirements)
+    if not requirements:
+        raise ValueError("requirements must contain at least one usable requirement.")
+    requirement_ids = {requirement.id for requirement in requirements}
+    unknown_scope_ids = set(request_data.requirement_scopes) - requirement_ids
+    if unknown_scope_ids:
+        raise ValueError(
+            "requirement_scopes contains unknown requirement ID(s): "
+            + ", ".join(sorted(unknown_scope_ids))
+            + ".",
+        )
+
+    requirement_records: list[dict[str, Any]] = []
+    for requirement in requirements:
+        record = {
+            "requirement_id": requirement.id,
+            "description": requirement.text,
+            "index": requirement.index,
+            "ambiguous": requirement.ambiguous,
+        }
+        scopes = request_data.requirement_scopes.get(requirement.id)
+        if scopes is not None:
+            if (
+                not scopes
+                or any(not scope.strip() for scope in scopes)
+                or len(scopes) != len(set(scopes))
+            ):
+                raise ValueError(
+                    f"requirement_scopes[{requirement.id}] must contain unique, "
+                    "non-empty scope IDs.",
+                )
+            record["sub_requirements"] = scopes
+        requirement_records.append(record)
+
+    try:
+        ast.parse(request_data.source_code, filename="submission.py")
+    except (SyntaxError, ValueError, RecursionError) as exc:
+        line = exc.lineno if isinstance(exc, SyntaxError) else None
+        message = exc.msg if isinstance(exc, SyntaxError) else str(exc)
+        location = f"line {line}" if line is not None else "unknown line"
+        raise ValueError(
+            f"source_code is not valid Python ({location}): {message}",
+        ) from exc
+
+    analysis_id = uuid.uuid4().hex
+    config = request_data.configuration.model_dump(exclude_none=True)
+    config.update(
+        {
+            "project_id": request_data.project_name.strip(),
+            "original_requirements": request_data.requirements,
+            "report_dir": str(_REPORT_ROOT),
+        },
+    )
+
+    with tempfile.TemporaryDirectory(prefix="trustcode-api-") as source_directory:
+        source_file = Path(source_directory) / "submission.py"
+        source_file.write_text(request_data.source_code, encoding="utf-8")
+        pipeline_result = run_pipeline(
+            source_file=source_file,
+            requirements=requirement_records,
+            test_cases=[
+                test_case.model_dump()
+                for test_case in request_data.test_cases
+            ],
+            run_id=analysis_id,
+            execution_config=config,
+        )
+
+    if pipeline_result["json_report_path"] is None or pipeline_result["html_report_path"] is None:
+        raise RuntimeError("The verification pipeline did not generate both reports.")
+
+    def redact_source_path(value: Any) -> Any:
+        if isinstance(value, str):
+            return value.replace(str(source_file), "submission.py")
+        if isinstance(value, dict):
+            return {key: redact_source_path(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [redact_source_path(item) for item in value]
+        return value
+
+    raw_results = redact_source_path(pipeline_result["raw_analyzer_results"])
+    normalized_evidence = redact_source_path(pipeline_result["normalized_evidence"])
+    report_metadata = {
+        "project_id": request_data.project_name.strip(),
+        "run_id": analysis_id,
+        "source_file": "submission.py",
+        "original_requirements": request_data.requirements,
+        "analysis_status": (
+            "COMPLETED_WITH_ERRORS"
+            if pipeline_result["errors"]
+            else "COMPLETED"
+        ),
+        "analyzer_statuses": pipeline_result["analyzer_summaries"],
+        "errors": pipeline_result["errors"],
+        "warnings": pipeline_result["warnings"],
+    }
+    try:
+        existing_report = json.loads(
+            Path(pipeline_result["json_report_path"]).read_text(encoding="utf-8"),
+        )
+        report_metadata["run_datetime"] = existing_report.get("run_datetime")
+    except (OSError, json.JSONDecodeError):
+        raise RuntimeError("The verification pipeline produced an unreadable JSON report.")
+    report_metadata["requirement_mappings"] = pipeline_result["requirement_mappings"]
+    assessment_records = []
+    requirements_by_id = {
+        requirement["requirement_id"]: requirement
+        for requirement in requirement_records
+    }
+    for assessment in pipeline_result["requirement_assessments"]:
+        requirement = requirements_by_id.get(assessment["requirement_id"], {})
+        assessment_records.append(
+            {
+                **assessment,
+                "sub_requirements": requirement.get("sub_requirements", []),
+            },
+        )
+    Path(pipeline_result["json_report_path"]).write_text(
+        generate_json_report(
+            requirement_records,
+            normalized_evidence,
+            pipeline_result["requirement_assessments"],
+            report_metadata,
+        ),
+        encoding="utf-8",
+    )
+    Path(pipeline_result["html_report_path"]).write_text(
+        generate_html_report(
+            requirement_records,
+            normalized_evidence,
+            pipeline_result["requirement_assessments"],
+            report_metadata,
+        ),
+        encoding="utf-8",
+    )
+
+    result = {
+        "analysis_id": analysis_id,
+        "report_id": analysis_id,
+        "status": "completed",
+        "project_name": request_data.project_name.strip(),
+        "analyzer_summaries": pipeline_result["analyzer_summaries"],
+        "raw_analyzer_results": raw_results,
+        "requirement_mappings": pipeline_result["requirement_mappings"],
+        "normalized_evidence": normalized_evidence,
+        "requirement_assessments": assessment_records,
+        "errors": pipeline_result["errors"],
+        "warnings": pipeline_result["warnings"],
+        "reports": {
+            "self": f"/api/reports/{analysis_id}",
+            "json": f"/api/reports/{analysis_id}/json",
+            "html": f"/api/reports/{analysis_id}/html",
+        },
+    }
+    _remember_analysis(analysis_id, result)
+    return result
+
+
+@app.get("/api/health", tags=["system"])
+def health() -> dict[str, Any]:
+    """Return API, pipeline, and optional security analyzer availability."""
+    try:
+        bandit_available = importlib.util.find_spec("bandit") is not None
+    except (ImportError, ValueError):
+        bandit_available = False
+    return {
+        "status": "healthy",
+        "pipeline": "available",
+        "code_execution": {
+            "enabled": os.environ.get("TRUSTCODE_ALLOW_UNSANDBOXED_EXECUTION") == "1",
+            "isolation": (
+                "unsandboxed-local-opt-in"
+                if os.environ.get("TRUSTCODE_ALLOW_UNSANDBOXED_EXECUTION") == "1"
+                else "disabled-no-os-sandbox"
+            ),
+        },
+        "security_analyzer": {
+            "name": "Bandit",
+            "available": bandit_available,
+        },
+    }
+
+
+@app.post("/api/verify", status_code=200, tags=["verification"])
+@app.post("/api/analyze", status_code=200, tags=["verification"])
+async def verify(request_data: VerifyRequest) -> dict[str, Any]:
+    """Run the real TrustCode pipeline without blocking the ASGI event loop."""
+    if not _VERIFY_SLOTS.acquire(blocking=False):
+        return JSONResponse(
+            status_code=503,
+            content={
+                "error": {
+                    "code": "verification_capacity_reached",
+                    "message": "All verification workers are busy. Retry shortly.",
+                },
+            },
+        )
+    try:
+        try:
+            result = await run_in_threadpool(_run_verification, request_data)
+        except ValueError as exc:
+            return JSONResponse(
+                status_code=422,
+                content={
+                    "error": {
+                        "code": "invalid_verification_input",
+                        "message": str(exc),
+                    },
+                },
+            )
+        return result
+    finally:
+        _VERIFY_SLOTS.release()
+
+
+@app.get("/api/analysis/{analysis_id}", tags=["verification"])
+def get_analysis(analysis_id: str) -> Any:
+    """Return the completed analysis result for this API process."""
+    if _REPORT_ID_PATTERN.fullmatch(analysis_id) is None:
+        return JSONResponse(
+            status_code=404,
+            content={"error": {"code": "analysis_not_found", "message": "Analysis not found."}},
+        )
+    with _ANALYSES_LOCK:
+        result = _ANALYSES.get(analysis_id)
+    if result is None:
+        return JSONResponse(
+            status_code=404,
+            content={"error": {"code": "analysis_not_found", "message": "Analysis not found."}},
+        )
+    return result
+
+
+@app.get("/api/reports/{report_id}", tags=["reports"])
+def get_report(report_id: str) -> Any:
+    """Retrieve the generated JSON report document."""
+    try:
+        json_path, _ = _report_paths(report_id)
+        report = json.loads(json_path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, OSError, json.JSONDecodeError):
+        return JSONResponse(
+            status_code=404,
+            content={"error": {"code": "report_not_found", "message": "Report not found."}},
+        )
+    return report
+
+
+@app.get("/api/reports/{report_id}/json", tags=["reports"])
+def download_json_report(report_id: str) -> Response:
+    """Download a generated TrustCode JSON report."""
+    try:
+        json_path, _ = _report_paths(report_id)
+        content = json_path.read_text(encoding="utf-8")
+    except (FileNotFoundError, OSError):
+        return JSONResponse(
+            status_code=404,
+            content={"error": {"code": "report_not_found", "message": "Report not found."}},
+        )
+    return Response(
+        content=content,
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{report_id}.json"'},
+    )
+
+
+@app.get("/api/reports/{report_id}/html", tags=["reports"])
+def get_html_report(report_id: str) -> Response:
+    """Retrieve a generated TrustCode HTML report."""
+    try:
+        _, html_path = _report_paths(report_id)
+        content = html_path.read_text(encoding="utf-8")
+    except (FileNotFoundError, OSError):
+        return JSONResponse(
+            status_code=404,
+            content={"error": {"code": "report_not_found", "message": "Report not found."}},
+        )
+    return HTMLResponse(content=content)

@@ -1,0 +1,334 @@
+{
+  "schema_version": 1,
+  "dataset_name": "TrustCode Curated Requirement Verification Benchmark",
+  "dataset_version": "1.0.0",
+  "description": "Small, synthetic, hand-curated benchmark of Python implementations with explicit requirement-level ground truth. It is an exploratory evaluation set, not a representative sample of production software.",
+  "programs": [
+    {
+      "program_id": "sort-correct",
+      "family": "sorting",
+      "variant": "correct",
+      "source_code": "def sort_values(values):\n    return sorted(values, reverse=True)\n",
+      "requirements": [
+        {
+          "requirement_id": "REQ-001",
+          "text": "Return values in descending order.",
+          "ground_truth": "SATISFIED",
+          "label_basis": "oracle_tests",
+          "rationale": "The deterministic oracle checks a mixed-order input and the implementation returns the exact descending sequence."
+        }
+      ],
+      "test_cases": [
+        {
+          "test_id": "TEST-SORT-001",
+          "requirement_id": "REQ-001",
+          "function": "sort_values",
+          "args": [[2, 5, 1]],
+          "expected": [5, 2, 1],
+          "expected_behavior_valid": true
+        }
+      ],
+      "security_ground_truth": null,
+      "security_rationale": null
+    },
+    {
+      "program_id": "sort-contradiction",
+      "family": "sorting",
+      "variant": "incorrect-direction",
+      "source_code": "def sort_values(values):\n    return sorted(values)\n",
+      "requirements": [
+        {
+          "requirement_id": "REQ-001",
+          "text": "Return values in descending order.",
+          "ground_truth": "NOT_SATISFIED",
+          "label_basis": "oracle_tests",
+          "rationale": "The valid descending-order oracle fails because the implementation sorts ascending."
+        }
+      ],
+      "test_cases": [
+        {
+          "test_id": "TEST-SORT-001",
+          "requirement_id": "REQ-001",
+          "function": "sort_values",
+          "args": [[2, 5, 1]],
+          "expected": [5, 2, 1],
+          "expected_behavior_valid": true
+        }
+      ],
+      "security_ground_truth": null,
+      "security_rationale": null
+    },
+    {
+      "program_id": "parity-complete",
+      "family": "multi-scope",
+      "variant": "correct",
+      "source_code": "def select_parity(values, parity):\n    return [value for value in values if value % 2 == parity]\n",
+      "requirements": [
+        {
+          "requirement_id": "REQ-001",
+          "text": "Return values matching the requested parity in their original order.",
+          "sub_requirements": ["even", "odd"],
+          "ground_truth": "SATISFIED",
+          "label_basis": "scope_oracle_tests",
+          "rationale": "Both explicitly declared parity scopes pass their independent deterministic oracle."
+        }
+      ],
+      "test_cases": [
+        {
+          "test_id": "TEST-PARITY-EVEN",
+          "requirement_id": "REQ-001",
+          "sub_requirement_id": "even",
+          "function": "select_parity",
+          "args": [[1, 2, 3, 4], 0],
+          "expected": [2, 4],
+          "expected_behavior_valid": true
+        },
+        {
+          "test_id": "TEST-PARITY-ODD",
+          "requirement_id": "REQ-001",
+          "sub_requirement_id": "odd",
+          "function": "select_parity",
+          "args": [[1, 2, 3, 4], 1],
+          "expected": [1, 3],
+          "expected_behavior_valid": true
+        }
+      ],
+      "security_ground_truth": null,
+      "security_rationale": null
+    },
+    {
+      "program_id": "parity-partial",
+      "family": "multi-scope",
+      "variant": "odd-scope-defect",
+      "source_code": "def select_parity(values, parity):\n    return [value for value in values if value % 2 == 0]\n",
+      "requirements": [
+        {
+          "requirement_id": "REQ-001",
+          "text": "Return values matching the requested parity in their original order.",
+          "sub_requirements": ["even", "odd"],
+          "ground_truth": "PARTIALLY_SATISFIED",
+          "label_basis": "scope_oracle_tests",
+          "rationale": "The even scope passes while the odd scope fails its valid oracle."
+        }
+      ],
+      "test_cases": [
+        {
+          "test_id": "TEST-PARITY-EVEN",
+          "requirement_id": "REQ-001",
+          "sub_requirement_id": "even",
+          "function": "select_parity",
+          "args": [[1, 2, 3, 4], 0],
+          "expected": [2, 4],
+          "expected_behavior_valid": true
+        },
+        {
+          "test_id": "TEST-PARITY-ODD",
+          "requirement_id": "REQ-001",
+          "sub_requirement_id": "odd",
+          "function": "select_parity",
+          "args": [[1, 2, 3, 4], 1],
+          "expected": [1, 3],
+          "expected_behavior_valid": true
+        }
+      ],
+      "security_ground_truth": null,
+      "security_rationale": null
+    },
+    {
+      "program_id": "invoice-requirement-gap",
+      "family": "missing-requirement",
+      "variant": "total-present-limit-missing",
+      "source_code": "def calculate_total(prices):\n    return sum(prices)\n",
+      "requirements": [
+        {
+          "requirement_id": "REQ-001",
+          "text": "Calculate the total of all prices.",
+          "ground_truth": "SATISFIED",
+          "label_basis": "oracle_tests",
+          "rationale": "The total calculation passes its explicit deterministic oracle."
+        },
+        {
+          "requirement_id": "REQ-002",
+          "text": "Reject a total exceeding one hundred.",
+          "ground_truth": "NOT_SATISFIED",
+          "label_basis": "source_inspection",
+          "rationale": "The implementation only sums and contains no limit check; no test case is supplied for this requirement."
+        }
+      ],
+      "test_cases": [
+        {
+          "test_id": "TEST-TOTAL-001",
+          "requirement_id": "REQ-001",
+          "function": "calculate_total",
+          "args": [[4, 6, 5]],
+          "expected": 15,
+          "expected_behavior_valid": true
+        }
+      ],
+      "security_ground_truth": null,
+      "security_rationale": null
+    },
+    {
+      "program_id": "symbol-mismatch-correct",
+      "family": "mapping-boundary",
+      "variant": "correct-with-uninformative-name",
+      "source_code": "def f(values):\n    return sorted(values)\n",
+      "requirements": [
+        {
+          "requirement_id": "REQ-001",
+          "text": "Return the numbers in ascending order.",
+          "ground_truth": "SATISFIED",
+          "label_basis": "oracle_tests",
+          "rationale": "The ascending-order oracle passes; the function identifier intentionally provides no matching requirement keywords."
+        }
+      ],
+      "test_cases": [
+        {
+          "test_id": "TEST-ASCENDING-001",
+          "requirement_id": "REQ-001",
+          "function": "f",
+          "args": [[4, 1, 3]],
+          "expected": [1, 3, 4],
+          "expected_behavior_valid": true
+        }
+      ],
+      "security_ground_truth": null,
+      "security_rationale": null
+    },
+    {
+      "program_id": "symbol-match-defective",
+      "family": "mapping-boundary",
+      "variant": "matching-name-wrong-behavior",
+      "source_code": "def calculate_total(prices):\n    return 0\n",
+      "requirements": [
+        {
+          "requirement_id": "REQ-001",
+          "text": "Calculate the total of all prices.",
+          "ground_truth": "NOT_SATISFIED",
+          "label_basis": "oracle_tests",
+          "rationale": "The identifier matches the requirement keywords, but the deterministic total oracle fails."
+        }
+      ],
+      "test_cases": [
+        {
+          "test_id": "TEST-TOTAL-001",
+          "requirement_id": "REQ-001",
+          "function": "calculate_total",
+          "args": [[4, 6, 5]],
+          "expected": 15,
+          "expected_behavior_valid": true
+        }
+      ],
+      "security_ground_truth": null,
+      "security_rationale": null
+    },
+    {
+      "program_id": "omitted-feature",
+      "family": "missing-requirement",
+      "variant": "unimplemented-requirement",
+      "source_code": "def normalize_email(value):\n    return value.strip().lower()\n",
+      "requirements": [
+        {
+          "requirement_id": "REQ-001",
+          "text": "Return whether a supplied token is cryptographically valid.",
+          "ground_truth": "NOT_SATISFIED",
+          "label_basis": "source_inspection",
+          "rationale": "The source contains no token validation implementation and no test is supplied."
+        }
+      ],
+      "test_cases": [],
+      "security_ground_truth": null,
+      "security_rationale": null
+    },
+    {
+      "program_id": "security-eval",
+      "family": "security",
+      "variant": "unsafe-evaluation",
+      "source_code": "def parse_literal(text):\n    return eval(text)\n",
+      "requirements": [
+        {
+          "requirement_id": "REQ-001",
+          "text": "Parse scalar Python literals without executing code.",
+          "ground_truth": "NOT_SATISFIED",
+          "label_basis": "source_inspection",
+          "rationale": "The implementation calls eval, which executes the supplied expression; this source is analyzed statically and has no functional test."
+        }
+      ],
+      "test_cases": [],
+      "security_ground_truth": "POSITIVE",
+      "security_rationale": "A direct eval call is the planted security-relevant pattern. The source must not be executed for this case."
+    },
+    {
+      "program_id": "security-literal-safe",
+      "family": "security",
+      "variant": "literal-only-parser",
+      "source_code": "import ast\n\ndef parse_literal(text):\n    return ast.literal_eval(text)\n",
+      "requirements": [
+        {
+          "requirement_id": "REQ-001",
+          "text": "Parse scalar Python literals without executing code.",
+          "ground_truth": "SATISFIED",
+          "label_basis": "oracle_tests_and_source_inspection",
+          "rationale": "The literal parser passes a scalar oracle and uses ast.literal_eval rather than eval."
+        }
+      ],
+      "test_cases": [
+        {
+          "test_id": "TEST-LITERAL-001",
+          "requirement_id": "REQ-001",
+          "function": "parse_literal",
+          "args": ["42"],
+          "expected": 42,
+          "expected_behavior_valid": true
+        }
+      ],
+      "security_ground_truth": "NEGATIVE",
+      "security_rationale": "This paired control uses ast.literal_eval for the tested scalar literal; the label is limited to this planted pattern, not a claim of overall security."
+    },
+    {
+      "program_id": "runtime-error-requirement",
+      "family": "execution-error",
+      "variant": "valid-input-raises",
+      "source_code": "def get_display_name(user):\n    return user[\"display_name\"]\n",
+      "requirements": [
+        {
+          "requirement_id": "REQ-001",
+          "text": "Return Guest when a user record has no display name.",
+          "ground_truth": "NOT_SATISFIED",
+          "label_basis": "oracle_contract_and_source_inspection",
+          "rationale": "The explicit valid input lacks display_name and the implementation raises KeyError instead of returning Guest."
+        }
+      ],
+      "test_cases": [
+        {
+          "test_id": "TEST-DISPLAY-NAME-001",
+          "requirement_id": "REQ-001",
+          "function": "get_display_name",
+          "args": [{"id": 7}],
+          "expected": "Guest",
+          "expected_behavior_valid": true
+        }
+      ],
+      "security_ground_truth": null,
+      "security_rationale": null
+    },
+    {
+      "program_id": "underspecified-no-tests",
+      "family": "insufficient-evidence",
+      "variant": "vague-requirement",
+      "source_code": "def normalize_label(value):\n    return value.strip().title()\n",
+      "requirements": [
+        {
+          "requirement_id": "REQ-001",
+          "text": "Normalize labels appropriately.",
+          "ground_truth": "UNKNOWN",
+          "label_basis": "underspecified_requirement",
+          "rationale": "The requirement does not define the expected normalization and no oracle test is supplied."
+        }
+      ],
+      "test_cases": [],
+      "security_ground_truth": null,
+      "security_rationale": null
+    }
+  ]
+}

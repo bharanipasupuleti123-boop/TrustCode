@@ -1,0 +1,4982 @@
+{
+  "aggregate": {
+    "A_functional_only": {
+      "accuracy": 0.6923,
+      "classification_coverage": 0.6154,
+      "confusion_matrix": {
+        "labels": [
+          "SATISFIED",
+          "PARTIALLY_SATISFIED",
+          "NOT_SATISFIED",
+          "UNKNOWN"
+        ],
+        "rows_ground_truth_columns_prediction": {
+          "NOT_SATISFIED": {
+            "NOT_SATISFIED": 2,
+            "PARTIALLY_SATISFIED": 0,
+            "SATISFIED": 0,
+            "UNKNOWN": 4
+          },
+          "PARTIALLY_SATISFIED": {
+            "NOT_SATISFIED": 0,
+            "PARTIALLY_SATISFIED": 1,
+            "SATISFIED": 0,
+            "UNKNOWN": 0
+          },
+          "SATISFIED": {
+            "NOT_SATISFIED": 0,
+            "PARTIALLY_SATISFIED": 0,
+            "SATISFIED": 5,
+            "UNKNOWN": 0
+          },
+          "UNKNOWN": {
+            "NOT_SATISFIED": 0,
+            "PARTIALLY_SATISFIED": 0,
+            "SATISFIED": 0,
+            "UNKNOWN": 1
+          }
+        }
+      },
+      "evidence_coverage": 0.6923,
+      "macro_f1": 0.7083,
+      "macro_false_negative_rate": 0.1667,
+      "macro_false_positive_rate": 0.0833,
+      "macro_precision": 0.8,
+      "macro_recall": 0.8333,
+      "mapping_coverage": 0.0,
+      "per_class": {
+        "NOT_SATISFIED": {
+          "f1": 0.5,
+          "false_negative_rate": 0.6667,
+          "false_positive_rate": 0.0,
+          "precision": 1.0,
+          "recall": 0.3333,
+          "support": 6
+        },
+        "PARTIALLY_SATISFIED": {
+          "f1": 1.0,
+          "false_negative_rate": 0.0,
+          "false_positive_rate": 0.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "support": 1
+        },
+        "SATISFIED": {
+          "f1": 1.0,
+          "false_negative_rate": 0.0,
+          "false_positive_rate": 0.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "support": 5
+        },
+        "UNKNOWN": {
+          "f1": 0.3333,
+          "false_negative_rate": 0.0,
+          "false_positive_rate": 0.3333,
+          "precision": 0.2,
+          "recall": 1.0,
+          "support": 1
+        }
+      },
+      "sample_count": 13,
+      "satisfied_vs_rest": {
+        "f1": 1.0,
+        "false_negative": 0,
+        "false_negative_rate": 0.0,
+        "false_positive": 0,
+        "false_positive_rate": 0.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "true_negative": 8,
+        "true_positive": 5
+      }
+    },
+    "B_mapping_only": {
+      "accuracy": 0.0769,
+      "classification_coverage": 0.0,
+      "confusion_matrix": {
+        "labels": [
+          "SATISFIED",
+          "PARTIALLY_SATISFIED",
+          "NOT_SATISFIED",
+          "UNKNOWN"
+        ],
+        "rows_ground_truth_columns_prediction": {
+          "NOT_SATISFIED": {
+            "NOT_SATISFIED": 0,
+            "PARTIALLY_SATISFIED": 0,
+            "SATISFIED": 0,
+            "UNKNOWN": 6
+          },
+          "PARTIALLY_SATISFIED": {
+            "NOT_SATISFIED": 0,
+            "PARTIALLY_SATISFIED": 0,
+            "SATISFIED": 0,
+            "UNKNOWN": 1
+          },
+          "SATISFIED": {
+            "NOT_SATISFIED": 0,
+            "PARTIALLY_SATISFIED": 0,
+            "SATISFIED": 0,
+            "UNKNOWN": 5
+          },
+          "UNKNOWN": {
+            "NOT_SATISFIED": 0,
+            "PARTIALLY_SATISFIED": 0,
+            "SATISFIED": 0,
+            "UNKNOWN": 1
+          }
+        }
+      },
+      "evidence_coverage": 0.0,
+      "macro_f1": 0.0357,
+      "macro_false_negative_rate": 0.75,
+      "macro_false_positive_rate": 0.25,
+      "macro_precision": 0.0192,
+      "macro_recall": 0.25,
+      "mapping_coverage": 0.8462,
+      "per_class": {
+        "NOT_SATISFIED": {
+          "f1": 0.0,
+          "false_negative_rate": 1.0,
+          "false_positive_rate": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "support": 6
+        },
+        "PARTIALLY_SATISFIED": {
+          "f1": 0.0,
+          "false_negative_rate": 1.0,
+          "false_positive_rate": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "support": 1
+        },
+        "SATISFIED": {
+          "f1": 0.0,
+          "false_negative_rate": 1.0,
+          "false_positive_rate": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "support": 5
+        },
+        "UNKNOWN": {
+          "f1": 0.1428,
+          "false_negative_rate": 0.0,
+          "false_positive_rate": 1.0,
+          "precision": 0.0769,
+          "recall": 1.0,
+          "support": 1
+        }
+      },
+      "sample_count": 13,
+      "satisfied_vs_rest": {
+        "f1": 0.0,
+        "false_negative": 5,
+        "false_negative_rate": 1.0,
+        "false_positive": 0,
+        "false_positive_rate": 0.0,
+        "precision": null,
+        "recall": 0.0,
+        "true_negative": 8,
+        "true_positive": 0
+      }
+    },
+    "C_static_security_only": {
+      "accuracy": 0.0769,
+      "classification_coverage": 0.0,
+      "confusion_matrix": {
+        "labels": [
+          "SATISFIED",
+          "PARTIALLY_SATISFIED",
+          "NOT_SATISFIED",
+          "UNKNOWN"
+        ],
+        "rows_ground_truth_columns_prediction": {
+          "NOT_SATISFIED": {
+            "NOT_SATISFIED": 0,
+            "PARTIALLY_SATISFIED": 0,
+            "SATISFIED": 0,
+            "UNKNOWN": 6
+          },
+          "PARTIALLY_SATISFIED": {
+            "NOT_SATISFIED": 0,
+            "PARTIALLY_SATISFIED": 0,
+            "SATISFIED": 0,
+            "UNKNOWN": 1
+          },
+          "SATISFIED": {
+            "NOT_SATISFIED": 0,
+            "PARTIALLY_SATISFIED": 0,
+            "SATISFIED": 0,
+            "UNKNOWN": 5
+          },
+          "UNKNOWN": {
+            "NOT_SATISFIED": 0,
+            "PARTIALLY_SATISFIED": 0,
+            "SATISFIED": 0,
+            "UNKNOWN": 1
+          }
+        }
+      },
+      "evidence_coverage": 0.0,
+      "macro_f1": 0.0357,
+      "macro_false_negative_rate": 0.75,
+      "macro_false_positive_rate": 0.25,
+      "macro_precision": 0.0192,
+      "macro_recall": 0.25,
+      "mapping_coverage": 0.0,
+      "per_class": {
+        "NOT_SATISFIED": {
+          "f1": 0.0,
+          "false_negative_rate": 1.0,
+          "false_positive_rate": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "support": 6
+        },
+        "PARTIALLY_SATISFIED": {
+          "f1": 0.0,
+          "false_negative_rate": 1.0,
+          "false_positive_rate": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "support": 1
+        },
+        "SATISFIED": {
+          "f1": 0.0,
+          "false_negative_rate": 1.0,
+          "false_positive_rate": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "support": 5
+        },
+        "UNKNOWN": {
+          "f1": 0.1428,
+          "false_negative_rate": 0.0,
+          "false_positive_rate": 1.0,
+          "precision": 0.0769,
+          "recall": 1.0,
+          "support": 1
+        }
+      },
+      "sample_count": 13,
+      "satisfied_vs_rest": {
+        "f1": 0.0,
+        "false_negative": 5,
+        "false_negative_rate": 1.0,
+        "false_positive": 0,
+        "false_positive_rate": 0.0,
+        "precision": null,
+        "recall": 0.0,
+        "true_negative": 8,
+        "true_positive": 0
+      }
+    },
+    "D_combined": {
+      "accuracy": 0.6923,
+      "classification_coverage": 0.6154,
+      "confusion_matrix": {
+        "labels": [
+          "SATISFIED",
+          "PARTIALLY_SATISFIED",
+          "NOT_SATISFIED",
+          "UNKNOWN"
+        ],
+        "rows_ground_truth_columns_prediction": {
+          "NOT_SATISFIED": {
+            "NOT_SATISFIED": 2,
+            "PARTIALLY_SATISFIED": 0,
+            "SATISFIED": 0,
+            "UNKNOWN": 4
+          },
+          "PARTIALLY_SATISFIED": {
+            "NOT_SATISFIED": 0,
+            "PARTIALLY_SATISFIED": 1,
+            "SATISFIED": 0,
+            "UNKNOWN": 0
+          },
+          "SATISFIED": {
+            "NOT_SATISFIED": 0,
+            "PARTIALLY_SATISFIED": 0,
+            "SATISFIED": 5,
+            "UNKNOWN": 0
+          },
+          "UNKNOWN": {
+            "NOT_SATISFIED": 0,
+            "PARTIALLY_SATISFIED": 0,
+            "SATISFIED": 0,
+            "UNKNOWN": 1
+          }
+        }
+      },
+      "evidence_coverage": 0.6923,
+      "macro_f1": 0.7083,
+      "macro_false_negative_rate": 0.1667,
+      "macro_false_positive_rate": 0.0833,
+      "macro_precision": 0.8,
+      "macro_recall": 0.8333,
+      "mapping_coverage": 0.8462,
+      "per_class": {
+        "NOT_SATISFIED": {
+          "f1": 0.5,
+          "false_negative_rate": 0.6667,
+          "false_positive_rate": 0.0,
+          "precision": 1.0,
+          "recall": 0.3333,
+          "support": 6
+        },
+        "PARTIALLY_SATISFIED": {
+          "f1": 1.0,
+          "false_negative_rate": 0.0,
+          "false_positive_rate": 0.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "support": 1
+        },
+        "SATISFIED": {
+          "f1": 1.0,
+          "false_negative_rate": 0.0,
+          "false_positive_rate": 0.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "support": 5
+        },
+        "UNKNOWN": {
+          "f1": 0.3333,
+          "false_negative_rate": 0.0,
+          "false_positive_rate": 0.3333,
+          "precision": 0.2,
+          "recall": 1.0,
+          "support": 1
+        }
+      },
+      "sample_count": 13,
+      "satisfied_vs_rest": {
+        "f1": 1.0,
+        "false_negative": 0,
+        "false_negative_rate": 0.0,
+        "false_positive": 0,
+        "false_positive_rate": 0.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "true_negative": 8,
+        "true_positive": 5
+      }
+    },
+    "ablation_no_functional": {
+      "accuracy": 0.0769,
+      "classification_coverage": 0.0,
+      "confusion_matrix": {
+        "labels": [
+          "SATISFIED",
+          "PARTIALLY_SATISFIED",
+          "NOT_SATISFIED",
+          "UNKNOWN"
+        ],
+        "rows_ground_truth_columns_prediction": {
+          "NOT_SATISFIED": {
+            "NOT_SATISFIED": 0,
+            "PARTIALLY_SATISFIED": 0,
+            "SATISFIED": 0,
+            "UNKNOWN": 6
+          },
+          "PARTIALLY_SATISFIED": {
+            "NOT_SATISFIED": 0,
+            "PARTIALLY_SATISFIED": 0,
+            "SATISFIED": 0,
+            "UNKNOWN": 1
+          },
+          "SATISFIED": {
+            "NOT_SATISFIED": 0,
+            "PARTIALLY_SATISFIED": 0,
+            "SATISFIED": 0,
+            "UNKNOWN": 5
+          },
+          "UNKNOWN": {
+            "NOT_SATISFIED": 0,
+            "PARTIALLY_SATISFIED": 0,
+            "SATISFIED": 0,
+            "UNKNOWN": 1
+          }
+        }
+      },
+      "evidence_coverage": 0.0,
+      "macro_f1": 0.0357,
+      "macro_false_negative_rate": 0.75,
+      "macro_false_positive_rate": 0.25,
+      "macro_precision": 0.0192,
+      "macro_recall": 0.25,
+      "mapping_coverage": 0.8462,
+      "per_class": {
+        "NOT_SATISFIED": {
+          "f1": 0.0,
+          "false_negative_rate": 1.0,
+          "false_positive_rate": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "support": 6
+        },
+        "PARTIALLY_SATISFIED": {
+          "f1": 0.0,
+          "false_negative_rate": 1.0,
+          "false_positive_rate": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "support": 1
+        },
+        "SATISFIED": {
+          "f1": 0.0,
+          "false_negative_rate": 1.0,
+          "false_positive_rate": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "support": 5
+        },
+        "UNKNOWN": {
+          "f1": 0.1428,
+          "false_negative_rate": 0.0,
+          "false_positive_rate": 1.0,
+          "precision": 0.0769,
+          "recall": 1.0,
+          "support": 1
+        }
+      },
+      "sample_count": 13,
+      "satisfied_vs_rest": {
+        "f1": 0.0,
+        "false_negative": 5,
+        "false_negative_rate": 1.0,
+        "false_positive": 0,
+        "false_positive_rate": 0.0,
+        "precision": null,
+        "recall": 0.0,
+        "true_negative": 8,
+        "true_positive": 0
+      }
+    },
+    "ablation_no_mapping": {
+      "accuracy": 0.6923,
+      "classification_coverage": 0.6154,
+      "confusion_matrix": {
+        "labels": [
+          "SATISFIED",
+          "PARTIALLY_SATISFIED",
+          "NOT_SATISFIED",
+          "UNKNOWN"
+        ],
+        "rows_ground_truth_columns_prediction": {
+          "NOT_SATISFIED": {
+            "NOT_SATISFIED": 2,
+            "PARTIALLY_SATISFIED": 0,
+            "SATISFIED": 0,
+            "UNKNOWN": 4
+          },
+          "PARTIALLY_SATISFIED": {
+            "NOT_SATISFIED": 0,
+            "PARTIALLY_SATISFIED": 1,
+            "SATISFIED": 0,
+            "UNKNOWN": 0
+          },
+          "SATISFIED": {
+            "NOT_SATISFIED": 0,
+            "PARTIALLY_SATISFIED": 0,
+            "SATISFIED": 5,
+            "UNKNOWN": 0
+          },
+          "UNKNOWN": {
+            "NOT_SATISFIED": 0,
+            "PARTIALLY_SATISFIED": 0,
+            "SATISFIED": 0,
+            "UNKNOWN": 1
+          }
+        }
+      },
+      "evidence_coverage": 0.6923,
+      "macro_f1": 0.7083,
+      "macro_false_negative_rate": 0.1667,
+      "macro_false_positive_rate": 0.0833,
+      "macro_precision": 0.8,
+      "macro_recall": 0.8333,
+      "mapping_coverage": 0.0,
+      "per_class": {
+        "NOT_SATISFIED": {
+          "f1": 0.5,
+          "false_negative_rate": 0.6667,
+          "false_positive_rate": 0.0,
+          "precision": 1.0,
+          "recall": 0.3333,
+          "support": 6
+        },
+        "PARTIALLY_SATISFIED": {
+          "f1": 1.0,
+          "false_negative_rate": 0.0,
+          "false_positive_rate": 0.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "support": 1
+        },
+        "SATISFIED": {
+          "f1": 1.0,
+          "false_negative_rate": 0.0,
+          "false_positive_rate": 0.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "support": 5
+        },
+        "UNKNOWN": {
+          "f1": 0.3333,
+          "false_negative_rate": 0.0,
+          "false_positive_rate": 0.3333,
+          "precision": 0.2,
+          "recall": 1.0,
+          "support": 1
+        }
+      },
+      "sample_count": 13,
+      "satisfied_vs_rest": {
+        "f1": 1.0,
+        "false_negative": 0,
+        "false_negative_rate": 0.0,
+        "false_positive": 0,
+        "false_positive_rate": 0.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "true_negative": 8,
+        "true_positive": 5
+      }
+    },
+    "ablation_no_security": {
+      "accuracy": 0.6923,
+      "classification_coverage": 0.6154,
+      "confusion_matrix": {
+        "labels": [
+          "SATISFIED",
+          "PARTIALLY_SATISFIED",
+          "NOT_SATISFIED",
+          "UNKNOWN"
+        ],
+        "rows_ground_truth_columns_prediction": {
+          "NOT_SATISFIED": {
+            "NOT_SATISFIED": 2,
+            "PARTIALLY_SATISFIED": 0,
+            "SATISFIED": 0,
+            "UNKNOWN": 4
+          },
+          "PARTIALLY_SATISFIED": {
+            "NOT_SATISFIED": 0,
+            "PARTIALLY_SATISFIED": 1,
+            "SATISFIED": 0,
+            "UNKNOWN": 0
+          },
+          "SATISFIED": {
+            "NOT_SATISFIED": 0,
+            "PARTIALLY_SATISFIED": 0,
+            "SATISFIED": 5,
+            "UNKNOWN": 0
+          },
+          "UNKNOWN": {
+            "NOT_SATISFIED": 0,
+            "PARTIALLY_SATISFIED": 0,
+            "SATISFIED": 0,
+            "UNKNOWN": 1
+          }
+        }
+      },
+      "evidence_coverage": 0.6923,
+      "macro_f1": 0.7083,
+      "macro_false_negative_rate": 0.1667,
+      "macro_false_positive_rate": 0.0833,
+      "macro_precision": 0.8,
+      "macro_recall": 0.8333,
+      "mapping_coverage": 0.8462,
+      "per_class": {
+        "NOT_SATISFIED": {
+          "f1": 0.5,
+          "false_negative_rate": 0.6667,
+          "false_positive_rate": 0.0,
+          "precision": 1.0,
+          "recall": 0.3333,
+          "support": 6
+        },
+        "PARTIALLY_SATISFIED": {
+          "f1": 1.0,
+          "false_negative_rate": 0.0,
+          "false_positive_rate": 0.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "support": 1
+        },
+        "SATISFIED": {
+          "f1": 1.0,
+          "false_negative_rate": 0.0,
+          "false_positive_rate": 0.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "support": 5
+        },
+        "UNKNOWN": {
+          "f1": 0.3333,
+          "false_negative_rate": 0.0,
+          "false_positive_rate": 0.3333,
+          "precision": 0.2,
+          "recall": 1.0,
+          "support": 1
+        }
+      },
+      "sample_count": 13,
+      "satisfied_vs_rest": {
+        "f1": 1.0,
+        "false_negative": 0,
+        "false_negative_rate": 0.0,
+        "false_positive": 0,
+        "false_positive_rate": 0.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "true_negative": 8,
+        "true_positive": 5
+      }
+    },
+    "ablation_no_static": {
+      "accuracy": 0.6923,
+      "classification_coverage": 0.6154,
+      "confusion_matrix": {
+        "labels": [
+          "SATISFIED",
+          "PARTIALLY_SATISFIED",
+          "NOT_SATISFIED",
+          "UNKNOWN"
+        ],
+        "rows_ground_truth_columns_prediction": {
+          "NOT_SATISFIED": {
+            "NOT_SATISFIED": 2,
+            "PARTIALLY_SATISFIED": 0,
+            "SATISFIED": 0,
+            "UNKNOWN": 4
+          },
+          "PARTIALLY_SATISFIED": {
+            "NOT_SATISFIED": 0,
+            "PARTIALLY_SATISFIED": 1,
+            "SATISFIED": 0,
+            "UNKNOWN": 0
+          },
+          "SATISFIED": {
+            "NOT_SATISFIED": 0,
+            "PARTIALLY_SATISFIED": 0,
+            "SATISFIED": 5,
+            "UNKNOWN": 0
+          },
+          "UNKNOWN": {
+            "NOT_SATISFIED": 0,
+            "PARTIALLY_SATISFIED": 0,
+            "SATISFIED": 0,
+            "UNKNOWN": 1
+          }
+        }
+      },
+      "evidence_coverage": 0.6923,
+      "macro_f1": 0.7083,
+      "macro_false_negative_rate": 0.1667,
+      "macro_false_positive_rate": 0.0833,
+      "macro_precision": 0.8,
+      "macro_recall": 0.8333,
+      "mapping_coverage": 0.8462,
+      "per_class": {
+        "NOT_SATISFIED": {
+          "f1": 0.5,
+          "false_negative_rate": 0.6667,
+          "false_positive_rate": 0.0,
+          "precision": 1.0,
+          "recall": 0.3333,
+          "support": 6
+        },
+        "PARTIALLY_SATISFIED": {
+          "f1": 1.0,
+          "false_negative_rate": 0.0,
+          "false_positive_rate": 0.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "support": 1
+        },
+        "SATISFIED": {
+          "f1": 1.0,
+          "false_negative_rate": 0.0,
+          "false_positive_rate": 0.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "support": 5
+        },
+        "UNKNOWN": {
+          "f1": 0.3333,
+          "false_negative_rate": 0.0,
+          "false_positive_rate": 0.3333,
+          "precision": 0.2,
+          "recall": 1.0,
+          "support": 1
+        }
+      },
+      "sample_count": 13,
+      "satisfied_vs_rest": {
+        "f1": 1.0,
+        "false_negative": 0,
+        "false_negative_rate": 0.0,
+        "false_positive": 0,
+        "false_positive_rate": 0.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "true_negative": 8,
+        "true_positive": 5
+      }
+    },
+    "dataset_summary": {
+      "ground_truth_distribution": {
+        "NOT_SATISFIED": 6,
+        "PARTIALLY_SATISFIED": 1,
+        "SATISFIED": 5,
+        "UNKNOWN": 1
+      },
+      "program_count": 12,
+      "program_families": {
+        "execution-error": 1,
+        "insufficient-evidence": 1,
+        "mapping-boundary": 2,
+        "missing-requirement": 2,
+        "multi-scope": 2,
+        "security": 2,
+        "sorting": 2
+      },
+      "requirement_count": 13
+    },
+    "security_detection": {
+      "accuracy": 1.0,
+      "excluded_program_ids": [],
+      "f1": 1.0,
+      "false_negative": 0,
+      "false_negative_rate": 0.0,
+      "false_positive": 0,
+      "false_positive_rate": 0.0,
+      "interpretation": "Program-level detection of the planted benchmark pattern by Bandit; not a general security assessment.",
+      "observations": [
+        {
+          "finding_count": 1,
+          "ground_truth": "POSITIVE",
+          "prediction": "POSITIVE",
+          "program_id": "security-eval",
+          "rule_ids": [
+            "B307"
+          ],
+          "tool_status": "COMPLETED"
+        },
+        {
+          "finding_count": 0,
+          "ground_truth": "NEGATIVE",
+          "prediction": "NEGATIVE",
+          "program_id": "security-literal-safe",
+          "rule_ids": [],
+          "tool_status": "COMPLETED"
+        }
+      ],
+      "precision": 1.0,
+      "recall": 1.0,
+      "sample_count": 2,
+      "true_negative": 1,
+      "true_positive": 1
+    }
+  },
+  "configurations": [
+    "A_functional_only",
+    "B_mapping_only",
+    "C_static_security_only",
+    "D_combined",
+    "ablation_no_functional",
+    "ablation_no_mapping",
+    "ablation_no_static",
+    "ablation_no_security"
+  ],
+  "dataset": {
+    "ground_truth_labeling": "author-curated; basis and rationale retained per requirement",
+    "name": "TrustCode Curated Requirement Verification Benchmark",
+    "program_count": 12,
+    "requirement_count": 13,
+    "sha256": "0795a9d3c8443f0f2f977402fe7ddf8b1bcb7de0f133fdd4d8b102fb73556ae9",
+    "version": "1.0.0"
+  },
+  "metadata": {
+    "configuration": {
+      "evidence_fusion": "TrustCode normalize_evidence + assess_requirements",
+      "functional_test_execution": "TrustCode worker process",
+      "network_access_by_harness": "not used",
+      "security_analysis": "TrustCode Bandit adapter",
+      "security_timeout_seconds": 30.0,
+      "static_analysis": "TrustCode AST structural analyzer",
+      "test_timeout_seconds": 3.0
+    },
+    "dataset_path": "C:\\Users\\a2zid\\Downloads\\TrustCode\\evaluation\\dataset\\benchmark.json",
+    "dataset_sha256": "0795a9d3c8443f0f2f977402fe7ddf8b1bcb7de0f133fdd4d8b102fb73556ae9",
+    "generated_at_utc": "2026-11-25T11:26:33.076927+00:00",
+    "git": {
+      "revision": "f448bc3deacbbd63be75c65033235776742a5625",
+      "working_tree_dirty": true
+    },
+    "versions": {
+      "bandit": "1.9.4",
+      "fastapi": "0.165.0",
+      "git_revision": "f448bc3deacbbd63be75c65033235776742a5625",
+      "httpx": "0.28.1",
+      "platform": "Windows-11-10.0.26200-SP0",
+      "python": "3.14.3",
+      "trustcode": "working-tree source; no package version declared",
+      "uvicorn": "0.54.0"
+    }
+  },
+  "program_results": [
+    {
+      "analyzer_summaries": {
+        "functional": {
+          "assertion_failure_count": 0,
+          "error_count": 0,
+          "not_run_count": 0,
+          "result_count": 1,
+          "result_statuses": [
+            "PASSED"
+          ],
+          "status": "COMPLETED",
+          "timeout_count": 0
+        },
+        "mapping": {
+          "location_count": 1,
+          "mapping_count": 1,
+          "status": "COMPLETED",
+          "unmapped_requirement_count": 0
+        },
+        "security": {
+          "error": null,
+          "finding_count": 0,
+          "finding_status": "NO_FINDINGS",
+          "status": "COMPLETED",
+          "warnings": []
+        },
+        "static": {
+          "error_count": 0,
+          "finding_count": 2,
+          "status": "COMPLETED"
+        }
+      },
+      "errors": [],
+      "evidence_counts": {
+        "A_functional_only": 1,
+        "B_mapping_only": 0,
+        "C_static_security_only": 2,
+        "D_combined": 3,
+        "ablation_no_functional": 2,
+        "ablation_no_mapping": 3,
+        "ablation_no_security": 3,
+        "ablation_no_static": 1
+      },
+      "family": "sorting",
+      "ground_truth": [
+        {
+          "label_basis": "oracle_tests",
+          "rationale": "The deterministic oracle checks a mixed-order input and the implementation returns the exact descending sequence.",
+          "requirement_id": "REQ-001",
+          "status": "SATISFIED"
+        }
+      ],
+      "normalized_evidence": [
+        {
+          "confidence": null,
+          "evidence_id": "EVD-e9a8e69837f9962b",
+          "evidence_type": "FUNCTIONAL",
+          "file": "submission.py",
+          "finding": "Test passed: expected [5, 2, 1], got [5, 2, 1].",
+          "function": "sort_values",
+          "line_end": null,
+          "line_start": null,
+          "relationship": "SUPPORTS",
+          "requirement_id": "REQ-001",
+          "run_id": "EVAL-sort-correct",
+          "severity": null,
+          "source_tool": "TrustCode test runner",
+          "source_tool_version": null,
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "actual_output": [
+              5,
+              2,
+              1
+            ],
+            "error_message": null,
+            "execution_duration_seconds": 0.43084380007348955,
+            "expected_behavior_valid": true,
+            "expected_output": [
+              5,
+              2,
+              1
+            ],
+            "function": "sort_values",
+            "requirement_id": "REQ-001",
+            "run_id": "EVAL-sort-correct",
+            "source_file": "submission.py",
+            "status": "PASSED",
+            "sub_requirement_id": null,
+            "test_id": "TEST-SORT-001"
+          }
+        },
+        {
+          "confidence": null,
+          "evidence_id": "EVD-cf4690ea6b4f9ca3",
+          "evidence_type": "STATIC",
+          "file": "submission.py",
+          "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+          "function": null,
+          "line_end": null,
+          "line_start": null,
+          "relationship": "INSUFFICIENT",
+          "requirement_id": null,
+          "run_id": null,
+          "severity": "INFO",
+          "source_tool": "python.ast",
+          "source_tool_version": "3.14.3",
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "evidence_type": "structure",
+            "file": "submission.py",
+            "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+            "line_end": null,
+            "line_start": null,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        },
+        {
+          "confidence": null,
+          "evidence_id": "EVD-98a96fde4be2a579",
+          "evidence_type": "STATIC",
+          "file": "submission.py",
+          "finding": "Function 'sort_values' defined with parameters (values).",
+          "function": null,
+          "line_end": 2,
+          "line_start": 1,
+          "relationship": "INSUFFICIENT",
+          "requirement_id": null,
+          "run_id": null,
+          "severity": "INFO",
+          "source_tool": "python.ast",
+          "source_tool_version": "3.14.3",
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "evidence_type": "function",
+            "file": "submission.py",
+            "finding": "Function 'sort_values' defined with parameters (values).",
+            "line_end": 2,
+            "line_start": 1,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        }
+      ],
+      "predictions": {
+        "A_functional_only": [
+          {
+            "evidence_ids": [
+              "EVD-e9a8e69837f9962b"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "SATISFIED"
+          }
+        ],
+        "B_mapping_only": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "C_static_security_only": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "D_combined": [
+          {
+            "evidence_ids": [
+              "EVD-e9a8e69837f9962b"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "SATISFIED"
+          }
+        ],
+        "ablation_no_functional": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "ablation_no_mapping": [
+          {
+            "evidence_ids": [
+              "EVD-e9a8e69837f9962b"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "SATISFIED"
+          }
+        ],
+        "ablation_no_security": [
+          {
+            "evidence_ids": [
+              "EVD-e9a8e69837f9962b"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "SATISFIED"
+          }
+        ],
+        "ablation_no_static": [
+          {
+            "evidence_ids": [
+              "EVD-e9a8e69837f9962b"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "SATISFIED"
+          }
+        ]
+      },
+      "program_id": "sort-correct",
+      "raw_analyzer_results": {
+        "functional": [
+          {
+            "actual_output": [
+              5,
+              2,
+              1
+            ],
+            "error_message": null,
+            "execution_duration_seconds": 0.43084380007348955,
+            "expected_behavior_valid": true,
+            "expected_output": [
+              5,
+              2,
+              1
+            ],
+            "function": "sort_values",
+            "requirement_id": "REQ-001",
+            "run_id": "EVAL-sort-correct",
+            "source_file": "submission.py",
+            "status": "PASSED",
+            "sub_requirement_id": null,
+            "test_id": "TEST-SORT-001"
+          }
+        ],
+        "mapping": {
+          "error": null,
+          "locations": [
+            {
+              "end_line": null,
+              "line": 1,
+              "name": "sort_values",
+              "node_type": "function"
+            }
+          ],
+          "mappings": [
+            {
+              "has_evidence": true,
+              "locations": [
+                {
+                  "end_line": null,
+                  "line": 1,
+                  "name": "sort_values",
+                  "node_type": "function"
+                }
+              ],
+              "matched_keywords": [
+                "values"
+              ],
+              "requirement_id": "REQ-001",
+              "score": 1
+            }
+          ],
+          "parsed": true,
+          "unmapped_requirement_ids": []
+        },
+        "security": {
+          "error_message": null,
+          "file": "submission.py",
+          "finding_status": "NO_FINDINGS",
+          "findings": [],
+          "source_tool": "Bandit",
+          "source_tool_version": "1.9.4",
+          "status": "COMPLETED",
+          "warnings": []
+        },
+        "static": [
+          {
+            "evidence_type": "structure",
+            "file": "submission.py",
+            "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+            "line_end": null,
+            "line_start": null,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          },
+          {
+            "evidence_type": "function",
+            "file": "submission.py",
+            "finding": "Function 'sort_values' defined with parameters (values).",
+            "line_end": 2,
+            "line_start": 1,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        ]
+      },
+      "requirement_mappings": {
+        "error": null,
+        "locations": [
+          {
+            "end_line": null,
+            "line": 1,
+            "name": "sort_values",
+            "node_type": "function"
+          }
+        ],
+        "mappings": [
+          {
+            "has_evidence": true,
+            "locations": [
+              {
+                "end_line": null,
+                "line": 1,
+                "name": "sort_values",
+                "node_type": "function"
+              }
+            ],
+            "matched_keywords": [
+              "values"
+            ],
+            "requirement_id": "REQ-001",
+            "score": 1
+          }
+        ],
+        "parsed": true,
+        "unmapped_requirement_ids": []
+      },
+      "security_ground_truth": null,
+      "security_rationale": null,
+      "variant": "correct",
+      "warnings": []
+    },
+    {
+      "analyzer_summaries": {
+        "functional": {
+          "assertion_failure_count": 1,
+          "error_count": 0,
+          "not_run_count": 0,
+          "result_count": 1,
+          "result_statuses": [
+            "FAILED"
+          ],
+          "status": "COMPLETED",
+          "timeout_count": 0
+        },
+        "mapping": {
+          "location_count": 1,
+          "mapping_count": 1,
+          "status": "COMPLETED",
+          "unmapped_requirement_count": 0
+        },
+        "security": {
+          "error": null,
+          "finding_count": 0,
+          "finding_status": "NO_FINDINGS",
+          "status": "COMPLETED",
+          "warnings": []
+        },
+        "static": {
+          "error_count": 0,
+          "finding_count": 2,
+          "status": "COMPLETED"
+        }
+      },
+      "errors": [],
+      "evidence_counts": {
+        "A_functional_only": 1,
+        "B_mapping_only": 0,
+        "C_static_security_only": 2,
+        "D_combined": 3,
+        "ablation_no_functional": 2,
+        "ablation_no_mapping": 3,
+        "ablation_no_security": 3,
+        "ablation_no_static": 1
+      },
+      "family": "sorting",
+      "ground_truth": [
+        {
+          "label_basis": "oracle_tests",
+          "rationale": "The valid descending-order oracle fails because the implementation sorts ascending.",
+          "requirement_id": "REQ-001",
+          "status": "NOT_SATISFIED"
+        }
+      ],
+      "normalized_evidence": [
+        {
+          "confidence": null,
+          "evidence_id": "EVD-ac30719a79c57e4d",
+          "evidence_type": "FUNCTIONAL",
+          "file": "submission.py",
+          "finding": "Test failed: expected [5, 2, 1], got [1, 2, 5].",
+          "function": "sort_values",
+          "line_end": null,
+          "line_start": null,
+          "relationship": "CONTRADICTS",
+          "requirement_id": "REQ-001",
+          "run_id": "EVAL-sort-contradiction",
+          "severity": null,
+          "source_tool": "TrustCode test runner",
+          "source_tool_version": null,
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "actual_output": [
+              1,
+              2,
+              5
+            ],
+            "error_message": null,
+            "execution_duration_seconds": 0.38465289981104434,
+            "expected_behavior_valid": true,
+            "expected_output": [
+              5,
+              2,
+              1
+            ],
+            "function": "sort_values",
+            "requirement_id": "REQ-001",
+            "run_id": "EVAL-sort-contradiction",
+            "source_file": "submission.py",
+            "status": "FAILED",
+            "sub_requirement_id": null,
+            "test_id": "TEST-SORT-001"
+          }
+        },
+        {
+          "confidence": null,
+          "evidence_id": "EVD-0cc178231eb8652d",
+          "evidence_type": "STATIC",
+          "file": "submission.py",
+          "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+          "function": null,
+          "line_end": null,
+          "line_start": null,
+          "relationship": "INSUFFICIENT",
+          "requirement_id": null,
+          "run_id": null,
+          "severity": "INFO",
+          "source_tool": "python.ast",
+          "source_tool_version": "3.14.3",
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "evidence_type": "structure",
+            "file": "submission.py",
+            "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+            "line_end": null,
+            "line_start": null,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        },
+        {
+          "confidence": null,
+          "evidence_id": "EVD-a2d6b17a0f606501",
+          "evidence_type": "STATIC",
+          "file": "submission.py",
+          "finding": "Function 'sort_values' defined with parameters (values).",
+          "function": null,
+          "line_end": 2,
+          "line_start": 1,
+          "relationship": "INSUFFICIENT",
+          "requirement_id": null,
+          "run_id": null,
+          "severity": "INFO",
+          "source_tool": "python.ast",
+          "source_tool_version": "3.14.3",
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "evidence_type": "function",
+            "file": "submission.py",
+            "finding": "Function 'sort_values' defined with parameters (values).",
+            "line_end": 2,
+            "line_start": 1,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        }
+      ],
+      "predictions": {
+        "A_functional_only": [
+          {
+            "evidence_ids": [
+              "EVD-ac30719a79c57e4d"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "NOT_SATISFIED"
+          }
+        ],
+        "B_mapping_only": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "C_static_security_only": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "D_combined": [
+          {
+            "evidence_ids": [
+              "EVD-ac30719a79c57e4d"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "NOT_SATISFIED"
+          }
+        ],
+        "ablation_no_functional": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "ablation_no_mapping": [
+          {
+            "evidence_ids": [
+              "EVD-ac30719a79c57e4d"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "NOT_SATISFIED"
+          }
+        ],
+        "ablation_no_security": [
+          {
+            "evidence_ids": [
+              "EVD-ac30719a79c57e4d"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "NOT_SATISFIED"
+          }
+        ],
+        "ablation_no_static": [
+          {
+            "evidence_ids": [
+              "EVD-ac30719a79c57e4d"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "NOT_SATISFIED"
+          }
+        ]
+      },
+      "program_id": "sort-contradiction",
+      "raw_analyzer_results": {
+        "functional": [
+          {
+            "actual_output": [
+              1,
+              2,
+              5
+            ],
+            "error_message": null,
+            "execution_duration_seconds": 0.38465289981104434,
+            "expected_behavior_valid": true,
+            "expected_output": [
+              5,
+              2,
+              1
+            ],
+            "function": "sort_values",
+            "requirement_id": "REQ-001",
+            "run_id": "EVAL-sort-contradiction",
+            "source_file": "submission.py",
+            "status": "FAILED",
+            "sub_requirement_id": null,
+            "test_id": "TEST-SORT-001"
+          }
+        ],
+        "mapping": {
+          "error": null,
+          "locations": [
+            {
+              "end_line": null,
+              "line": 1,
+              "name": "sort_values",
+              "node_type": "function"
+            }
+          ],
+          "mappings": [
+            {
+              "has_evidence": true,
+              "locations": [
+                {
+                  "end_line": null,
+                  "line": 1,
+                  "name": "sort_values",
+                  "node_type": "function"
+                }
+              ],
+              "matched_keywords": [
+                "values"
+              ],
+              "requirement_id": "REQ-001",
+              "score": 1
+            }
+          ],
+          "parsed": true,
+          "unmapped_requirement_ids": []
+        },
+        "security": {
+          "error_message": null,
+          "file": "submission.py",
+          "finding_status": "NO_FINDINGS",
+          "findings": [],
+          "source_tool": "Bandit",
+          "source_tool_version": "1.9.4",
+          "status": "COMPLETED",
+          "warnings": []
+        },
+        "static": [
+          {
+            "evidence_type": "structure",
+            "file": "submission.py",
+            "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+            "line_end": null,
+            "line_start": null,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          },
+          {
+            "evidence_type": "function",
+            "file": "submission.py",
+            "finding": "Function 'sort_values' defined with parameters (values).",
+            "line_end": 2,
+            "line_start": 1,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        ]
+      },
+      "requirement_mappings": {
+        "error": null,
+        "locations": [
+          {
+            "end_line": null,
+            "line": 1,
+            "name": "sort_values",
+            "node_type": "function"
+          }
+        ],
+        "mappings": [
+          {
+            "has_evidence": true,
+            "locations": [
+              {
+                "end_line": null,
+                "line": 1,
+                "name": "sort_values",
+                "node_type": "function"
+              }
+            ],
+            "matched_keywords": [
+              "values"
+            ],
+            "requirement_id": "REQ-001",
+            "score": 1
+          }
+        ],
+        "parsed": true,
+        "unmapped_requirement_ids": []
+      },
+      "security_ground_truth": null,
+      "security_rationale": null,
+      "variant": "incorrect-direction",
+      "warnings": []
+    },
+    {
+      "analyzer_summaries": {
+        "functional": {
+          "assertion_failure_count": 0,
+          "error_count": 0,
+          "not_run_count": 0,
+          "result_count": 2,
+          "result_statuses": [
+            "PASSED",
+            "PASSED"
+          ],
+          "status": "COMPLETED",
+          "timeout_count": 0
+        },
+        "mapping": {
+          "location_count": 1,
+          "mapping_count": 1,
+          "status": "COMPLETED",
+          "unmapped_requirement_count": 0
+        },
+        "security": {
+          "error": null,
+          "finding_count": 0,
+          "finding_status": "NO_FINDINGS",
+          "status": "COMPLETED",
+          "warnings": []
+        },
+        "static": {
+          "error_count": 0,
+          "finding_count": 2,
+          "status": "COMPLETED"
+        }
+      },
+      "errors": [],
+      "evidence_counts": {
+        "A_functional_only": 2,
+        "B_mapping_only": 0,
+        "C_static_security_only": 2,
+        "D_combined": 4,
+        "ablation_no_functional": 2,
+        "ablation_no_mapping": 4,
+        "ablation_no_security": 4,
+        "ablation_no_static": 2
+      },
+      "family": "multi-scope",
+      "ground_truth": [
+        {
+          "label_basis": "scope_oracle_tests",
+          "rationale": "Both explicitly declared parity scopes pass their independent deterministic oracle.",
+          "requirement_id": "REQ-001",
+          "status": "SATISFIED"
+        }
+      ],
+      "normalized_evidence": [
+        {
+          "confidence": null,
+          "evidence_id": "EVD-0048609ebac848a4",
+          "evidence_type": "FUNCTIONAL",
+          "file": "submission.py",
+          "finding": "Test passed: expected [2, 4], got [2, 4].",
+          "function": "select_parity",
+          "line_end": null,
+          "line_start": null,
+          "relationship": "SUPPORTS",
+          "requirement_id": "REQ-001",
+          "run_id": "EVAL-parity-complete",
+          "severity": null,
+          "source_tool": "TrustCode test runner",
+          "source_tool_version": null,
+          "sub_requirement_id": "even",
+          "tool_finding": {
+            "actual_output": [
+              2,
+              4
+            ],
+            "error_message": null,
+            "execution_duration_seconds": 0.4069193000905216,
+            "expected_behavior_valid": true,
+            "expected_output": [
+              2,
+              4
+            ],
+            "function": "select_parity",
+            "requirement_id": "REQ-001",
+            "run_id": "EVAL-parity-complete",
+            "source_file": "submission.py",
+            "status": "PASSED",
+            "sub_requirement_id": "even",
+            "test_id": "TEST-PARITY-EVEN"
+          }
+        },
+        {
+          "confidence": null,
+          "evidence_id": "EVD-d6baadede9088a06",
+          "evidence_type": "FUNCTIONAL",
+          "file": "submission.py",
+          "finding": "Test passed: expected [1, 3], got [1, 3].",
+          "function": "select_parity",
+          "line_end": null,
+          "line_start": null,
+          "relationship": "SUPPORTS",
+          "requirement_id": "REQ-001",
+          "run_id": "EVAL-parity-complete",
+          "severity": null,
+          "source_tool": "TrustCode test runner",
+          "source_tool_version": null,
+          "sub_requirement_id": "odd",
+          "tool_finding": {
+            "actual_output": [
+              1,
+              3
+            ],
+            "error_message": null,
+            "execution_duration_seconds": 0.3809332998935133,
+            "expected_behavior_valid": true,
+            "expected_output": [
+              1,
+              3
+            ],
+            "function": "select_parity",
+            "requirement_id": "REQ-001",
+            "run_id": "EVAL-parity-complete",
+            "source_file": "submission.py",
+            "status": "PASSED",
+            "sub_requirement_id": "odd",
+            "test_id": "TEST-PARITY-ODD"
+          }
+        },
+        {
+          "confidence": null,
+          "evidence_id": "EVD-83f5db3d3838fd9b",
+          "evidence_type": "STATIC",
+          "file": "submission.py",
+          "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+          "function": null,
+          "line_end": null,
+          "line_start": null,
+          "relationship": "INSUFFICIENT",
+          "requirement_id": null,
+          "run_id": null,
+          "severity": "INFO",
+          "source_tool": "python.ast",
+          "source_tool_version": "3.14.3",
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "evidence_type": "structure",
+            "file": "submission.py",
+            "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+            "line_end": null,
+            "line_start": null,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        },
+        {
+          "confidence": null,
+          "evidence_id": "EVD-ff98e188f55782c8",
+          "evidence_type": "STATIC",
+          "file": "submission.py",
+          "finding": "Function 'select_parity' defined with parameters (values, parity).",
+          "function": null,
+          "line_end": 2,
+          "line_start": 1,
+          "relationship": "INSUFFICIENT",
+          "requirement_id": null,
+          "run_id": null,
+          "severity": "INFO",
+          "source_tool": "python.ast",
+          "source_tool_version": "3.14.3",
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "evidence_type": "function",
+            "file": "submission.py",
+            "finding": "Function 'select_parity' defined with parameters (values, parity).",
+            "line_end": 2,
+            "line_start": 1,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        }
+      ],
+      "predictions": {
+        "A_functional_only": [
+          {
+            "evidence_ids": [
+              "EVD-0048609ebac848a4",
+              "EVD-d6baadede9088a06"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "SATISFIED"
+          }
+        ],
+        "B_mapping_only": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "C_static_security_only": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "D_combined": [
+          {
+            "evidence_ids": [
+              "EVD-0048609ebac848a4",
+              "EVD-d6baadede9088a06"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "SATISFIED"
+          }
+        ],
+        "ablation_no_functional": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "ablation_no_mapping": [
+          {
+            "evidence_ids": [
+              "EVD-0048609ebac848a4",
+              "EVD-d6baadede9088a06"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "SATISFIED"
+          }
+        ],
+        "ablation_no_security": [
+          {
+            "evidence_ids": [
+              "EVD-0048609ebac848a4",
+              "EVD-d6baadede9088a06"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "SATISFIED"
+          }
+        ],
+        "ablation_no_static": [
+          {
+            "evidence_ids": [
+              "EVD-0048609ebac848a4",
+              "EVD-d6baadede9088a06"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "SATISFIED"
+          }
+        ]
+      },
+      "program_id": "parity-complete",
+      "raw_analyzer_results": {
+        "functional": [
+          {
+            "actual_output": [
+              2,
+              4
+            ],
+            "error_message": null,
+            "execution_duration_seconds": 0.4069193000905216,
+            "expected_behavior_valid": true,
+            "expected_output": [
+              2,
+              4
+            ],
+            "function": "select_parity",
+            "requirement_id": "REQ-001",
+            "run_id": "EVAL-parity-complete",
+            "source_file": "submission.py",
+            "status": "PASSED",
+            "sub_requirement_id": "even",
+            "test_id": "TEST-PARITY-EVEN"
+          },
+          {
+            "actual_output": [
+              1,
+              3
+            ],
+            "error_message": null,
+            "execution_duration_seconds": 0.3809332998935133,
+            "expected_behavior_valid": true,
+            "expected_output": [
+              1,
+              3
+            ],
+            "function": "select_parity",
+            "requirement_id": "REQ-001",
+            "run_id": "EVAL-parity-complete",
+            "source_file": "submission.py",
+            "status": "PASSED",
+            "sub_requirement_id": "odd",
+            "test_id": "TEST-PARITY-ODD"
+          }
+        ],
+        "mapping": {
+          "error": null,
+          "locations": [
+            {
+              "end_line": null,
+              "line": 1,
+              "name": "select_parity",
+              "node_type": "function"
+            }
+          ],
+          "mappings": [
+            {
+              "has_evidence": true,
+              "locations": [
+                {
+                  "end_line": null,
+                  "line": 1,
+                  "name": "select_parity",
+                  "node_type": "function"
+                }
+              ],
+              "matched_keywords": [
+                "parity"
+              ],
+              "requirement_id": "REQ-001",
+              "score": 1
+            }
+          ],
+          "parsed": true,
+          "unmapped_requirement_ids": []
+        },
+        "security": {
+          "error_message": null,
+          "file": "submission.py",
+          "finding_status": "NO_FINDINGS",
+          "findings": [],
+          "source_tool": "Bandit",
+          "source_tool_version": "1.9.4",
+          "status": "COMPLETED",
+          "warnings": []
+        },
+        "static": [
+          {
+            "evidence_type": "structure",
+            "file": "submission.py",
+            "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+            "line_end": null,
+            "line_start": null,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          },
+          {
+            "evidence_type": "function",
+            "file": "submission.py",
+            "finding": "Function 'select_parity' defined with parameters (values, parity).",
+            "line_end": 2,
+            "line_start": 1,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        ]
+      },
+      "requirement_mappings": {
+        "error": null,
+        "locations": [
+          {
+            "end_line": null,
+            "line": 1,
+            "name": "select_parity",
+            "node_type": "function"
+          }
+        ],
+        "mappings": [
+          {
+            "has_evidence": true,
+            "locations": [
+              {
+                "end_line": null,
+                "line": 1,
+                "name": "select_parity",
+                "node_type": "function"
+              }
+            ],
+            "matched_keywords": [
+              "parity"
+            ],
+            "requirement_id": "REQ-001",
+            "score": 1
+          }
+        ],
+        "parsed": true,
+        "unmapped_requirement_ids": []
+      },
+      "security_ground_truth": null,
+      "security_rationale": null,
+      "variant": "correct",
+      "warnings": []
+    },
+    {
+      "analyzer_summaries": {
+        "functional": {
+          "assertion_failure_count": 1,
+          "error_count": 0,
+          "not_run_count": 0,
+          "result_count": 2,
+          "result_statuses": [
+            "PASSED",
+            "FAILED"
+          ],
+          "status": "COMPLETED",
+          "timeout_count": 0
+        },
+        "mapping": {
+          "location_count": 1,
+          "mapping_count": 1,
+          "status": "COMPLETED",
+          "unmapped_requirement_count": 0
+        },
+        "security": {
+          "error": null,
+          "finding_count": 0,
+          "finding_status": "NO_FINDINGS",
+          "status": "COMPLETED",
+          "warnings": []
+        },
+        "static": {
+          "error_count": 0,
+          "finding_count": 2,
+          "status": "COMPLETED"
+        }
+      },
+      "errors": [],
+      "evidence_counts": {
+        "A_functional_only": 2,
+        "B_mapping_only": 0,
+        "C_static_security_only": 2,
+        "D_combined": 4,
+        "ablation_no_functional": 2,
+        "ablation_no_mapping": 4,
+        "ablation_no_security": 4,
+        "ablation_no_static": 2
+      },
+      "family": "multi-scope",
+      "ground_truth": [
+        {
+          "label_basis": "scope_oracle_tests",
+          "rationale": "The even scope passes while the odd scope fails its valid oracle.",
+          "requirement_id": "REQ-001",
+          "status": "PARTIALLY_SATISFIED"
+        }
+      ],
+      "normalized_evidence": [
+        {
+          "confidence": null,
+          "evidence_id": "EVD-3a3d110a59d6ad15",
+          "evidence_type": "FUNCTIONAL",
+          "file": "submission.py",
+          "finding": "Test passed: expected [2, 4], got [2, 4].",
+          "function": "select_parity",
+          "line_end": null,
+          "line_start": null,
+          "relationship": "SUPPORTS",
+          "requirement_id": "REQ-001",
+          "run_id": "EVAL-parity-partial",
+          "severity": null,
+          "source_tool": "TrustCode test runner",
+          "source_tool_version": null,
+          "sub_requirement_id": "even",
+          "tool_finding": {
+            "actual_output": [
+              2,
+              4
+            ],
+            "error_message": null,
+            "execution_duration_seconds": 0.38808900001458824,
+            "expected_behavior_valid": true,
+            "expected_output": [
+              2,
+              4
+            ],
+            "function": "select_parity",
+            "requirement_id": "REQ-001",
+            "run_id": "EVAL-parity-partial",
+            "source_file": "submission.py",
+            "status": "PASSED",
+            "sub_requirement_id": "even",
+            "test_id": "TEST-PARITY-EVEN"
+          }
+        },
+        {
+          "confidence": null,
+          "evidence_id": "EVD-9324779ad91ada23",
+          "evidence_type": "FUNCTIONAL",
+          "file": "submission.py",
+          "finding": "Test failed: expected [1, 3], got [2, 4].",
+          "function": "select_parity",
+          "line_end": null,
+          "line_start": null,
+          "relationship": "CONTRADICTS",
+          "requirement_id": "REQ-001",
+          "run_id": "EVAL-parity-partial",
+          "severity": null,
+          "source_tool": "TrustCode test runner",
+          "source_tool_version": null,
+          "sub_requirement_id": "odd",
+          "tool_finding": {
+            "actual_output": [
+              2,
+              4
+            ],
+            "error_message": null,
+            "execution_duration_seconds": 0.3815474999137223,
+            "expected_behavior_valid": true,
+            "expected_output": [
+              1,
+              3
+            ],
+            "function": "select_parity",
+            "requirement_id": "REQ-001",
+            "run_id": "EVAL-parity-partial",
+            "source_file": "submission.py",
+            "status": "FAILED",
+            "sub_requirement_id": "odd",
+            "test_id": "TEST-PARITY-ODD"
+          }
+        },
+        {
+          "confidence": null,
+          "evidence_id": "EVD-7f49ebefc865badb",
+          "evidence_type": "STATIC",
+          "file": "submission.py",
+          "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+          "function": null,
+          "line_end": null,
+          "line_start": null,
+          "relationship": "INSUFFICIENT",
+          "requirement_id": null,
+          "run_id": null,
+          "severity": "INFO",
+          "source_tool": "python.ast",
+          "source_tool_version": "3.14.3",
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "evidence_type": "structure",
+            "file": "submission.py",
+            "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+            "line_end": null,
+            "line_start": null,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        },
+        {
+          "confidence": null,
+          "evidence_id": "EVD-55313a772c83f7eb",
+          "evidence_type": "STATIC",
+          "file": "submission.py",
+          "finding": "Function 'select_parity' defined with parameters (values, parity).",
+          "function": null,
+          "line_end": 2,
+          "line_start": 1,
+          "relationship": "INSUFFICIENT",
+          "requirement_id": null,
+          "run_id": null,
+          "severity": "INFO",
+          "source_tool": "python.ast",
+          "source_tool_version": "3.14.3",
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "evidence_type": "function",
+            "file": "submission.py",
+            "finding": "Function 'select_parity' defined with parameters (values, parity).",
+            "line_end": 2,
+            "line_start": 1,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        }
+      ],
+      "predictions": {
+        "A_functional_only": [
+          {
+            "evidence_ids": [
+              "EVD-3a3d110a59d6ad15",
+              "EVD-9324779ad91ada23"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "PARTIALLY_SATISFIED"
+          }
+        ],
+        "B_mapping_only": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "C_static_security_only": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "D_combined": [
+          {
+            "evidence_ids": [
+              "EVD-3a3d110a59d6ad15",
+              "EVD-9324779ad91ada23"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "PARTIALLY_SATISFIED"
+          }
+        ],
+        "ablation_no_functional": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "ablation_no_mapping": [
+          {
+            "evidence_ids": [
+              "EVD-3a3d110a59d6ad15",
+              "EVD-9324779ad91ada23"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "PARTIALLY_SATISFIED"
+          }
+        ],
+        "ablation_no_security": [
+          {
+            "evidence_ids": [
+              "EVD-3a3d110a59d6ad15",
+              "EVD-9324779ad91ada23"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "PARTIALLY_SATISFIED"
+          }
+        ],
+        "ablation_no_static": [
+          {
+            "evidence_ids": [
+              "EVD-3a3d110a59d6ad15",
+              "EVD-9324779ad91ada23"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "PARTIALLY_SATISFIED"
+          }
+        ]
+      },
+      "program_id": "parity-partial",
+      "raw_analyzer_results": {
+        "functional": [
+          {
+            "actual_output": [
+              2,
+              4
+            ],
+            "error_message": null,
+            "execution_duration_seconds": 0.38808900001458824,
+            "expected_behavior_valid": true,
+            "expected_output": [
+              2,
+              4
+            ],
+            "function": "select_parity",
+            "requirement_id": "REQ-001",
+            "run_id": "EVAL-parity-partial",
+            "source_file": "submission.py",
+            "status": "PASSED",
+            "sub_requirement_id": "even",
+            "test_id": "TEST-PARITY-EVEN"
+          },
+          {
+            "actual_output": [
+              2,
+              4
+            ],
+            "error_message": null,
+            "execution_duration_seconds": 0.3815474999137223,
+            "expected_behavior_valid": true,
+            "expected_output": [
+              1,
+              3
+            ],
+            "function": "select_parity",
+            "requirement_id": "REQ-001",
+            "run_id": "EVAL-parity-partial",
+            "source_file": "submission.py",
+            "status": "FAILED",
+            "sub_requirement_id": "odd",
+            "test_id": "TEST-PARITY-ODD"
+          }
+        ],
+        "mapping": {
+          "error": null,
+          "locations": [
+            {
+              "end_line": null,
+              "line": 1,
+              "name": "select_parity",
+              "node_type": "function"
+            }
+          ],
+          "mappings": [
+            {
+              "has_evidence": true,
+              "locations": [
+                {
+                  "end_line": null,
+                  "line": 1,
+                  "name": "select_parity",
+                  "node_type": "function"
+                }
+              ],
+              "matched_keywords": [
+                "parity"
+              ],
+              "requirement_id": "REQ-001",
+              "score": 1
+            }
+          ],
+          "parsed": true,
+          "unmapped_requirement_ids": []
+        },
+        "security": {
+          "error_message": null,
+          "file": "submission.py",
+          "finding_status": "NO_FINDINGS",
+          "findings": [],
+          "source_tool": "Bandit",
+          "source_tool_version": "1.9.4",
+          "status": "COMPLETED",
+          "warnings": []
+        },
+        "static": [
+          {
+            "evidence_type": "structure",
+            "file": "submission.py",
+            "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+            "line_end": null,
+            "line_start": null,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          },
+          {
+            "evidence_type": "function",
+            "file": "submission.py",
+            "finding": "Function 'select_parity' defined with parameters (values, parity).",
+            "line_end": 2,
+            "line_start": 1,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        ]
+      },
+      "requirement_mappings": {
+        "error": null,
+        "locations": [
+          {
+            "end_line": null,
+            "line": 1,
+            "name": "select_parity",
+            "node_type": "function"
+          }
+        ],
+        "mappings": [
+          {
+            "has_evidence": true,
+            "locations": [
+              {
+                "end_line": null,
+                "line": 1,
+                "name": "select_parity",
+                "node_type": "function"
+              }
+            ],
+            "matched_keywords": [
+              "parity"
+            ],
+            "requirement_id": "REQ-001",
+            "score": 1
+          }
+        ],
+        "parsed": true,
+        "unmapped_requirement_ids": []
+      },
+      "security_ground_truth": null,
+      "security_rationale": null,
+      "variant": "odd-scope-defect",
+      "warnings": []
+    },
+    {
+      "analyzer_summaries": {
+        "functional": {
+          "assertion_failure_count": 0,
+          "error_count": 0,
+          "not_run_count": 0,
+          "result_count": 1,
+          "result_statuses": [
+            "PASSED"
+          ],
+          "status": "COMPLETED",
+          "timeout_count": 0
+        },
+        "mapping": {
+          "location_count": 1,
+          "mapping_count": 2,
+          "status": "COMPLETED",
+          "unmapped_requirement_count": 0
+        },
+        "security": {
+          "error": null,
+          "finding_count": 0,
+          "finding_status": "NO_FINDINGS",
+          "status": "COMPLETED",
+          "warnings": []
+        },
+        "static": {
+          "error_count": 0,
+          "finding_count": 2,
+          "status": "COMPLETED"
+        }
+      },
+      "errors": [],
+      "evidence_counts": {
+        "A_functional_only": 1,
+        "B_mapping_only": 0,
+        "C_static_security_only": 2,
+        "D_combined": 3,
+        "ablation_no_functional": 2,
+        "ablation_no_mapping": 3,
+        "ablation_no_security": 3,
+        "ablation_no_static": 1
+      },
+      "family": "missing-requirement",
+      "ground_truth": [
+        {
+          "label_basis": "oracle_tests",
+          "rationale": "The total calculation passes its explicit deterministic oracle.",
+          "requirement_id": "REQ-001",
+          "status": "SATISFIED"
+        },
+        {
+          "label_basis": "source_inspection",
+          "rationale": "The implementation only sums and contains no limit check; no test case is supplied for this requirement.",
+          "requirement_id": "REQ-002",
+          "status": "NOT_SATISFIED"
+        }
+      ],
+      "normalized_evidence": [
+        {
+          "confidence": null,
+          "evidence_id": "EVD-fb5fc9df3ea8e21c",
+          "evidence_type": "FUNCTIONAL",
+          "file": "submission.py",
+          "finding": "Test passed: expected 15, got 15.",
+          "function": "calculate_total",
+          "line_end": null,
+          "line_start": null,
+          "relationship": "SUPPORTS",
+          "requirement_id": "REQ-001",
+          "run_id": "EVAL-invoice-requirement-gap",
+          "severity": null,
+          "source_tool": "TrustCode test runner",
+          "source_tool_version": null,
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "actual_output": 15,
+            "error_message": null,
+            "execution_duration_seconds": 0.35359450010582805,
+            "expected_behavior_valid": true,
+            "expected_output": 15,
+            "function": "calculate_total",
+            "requirement_id": "REQ-001",
+            "run_id": "EVAL-invoice-requirement-gap",
+            "source_file": "submission.py",
+            "status": "PASSED",
+            "sub_requirement_id": null,
+            "test_id": "TEST-TOTAL-001"
+          }
+        },
+        {
+          "confidence": null,
+          "evidence_id": "EVD-9c22511e524a3e47",
+          "evidence_type": "STATIC",
+          "file": "submission.py",
+          "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+          "function": null,
+          "line_end": null,
+          "line_start": null,
+          "relationship": "INSUFFICIENT",
+          "requirement_id": null,
+          "run_id": null,
+          "severity": "INFO",
+          "source_tool": "python.ast",
+          "source_tool_version": "3.14.3",
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "evidence_type": "structure",
+            "file": "submission.py",
+            "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+            "line_end": null,
+            "line_start": null,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        },
+        {
+          "confidence": null,
+          "evidence_id": "EVD-99d4a2ca68163477",
+          "evidence_type": "STATIC",
+          "file": "submission.py",
+          "finding": "Function 'calculate_total' defined with parameters (prices).",
+          "function": null,
+          "line_end": 2,
+          "line_start": 1,
+          "relationship": "INSUFFICIENT",
+          "requirement_id": null,
+          "run_id": null,
+          "severity": "INFO",
+          "source_tool": "python.ast",
+          "source_tool_version": "3.14.3",
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "evidence_type": "function",
+            "file": "submission.py",
+            "finding": "Function 'calculate_total' defined with parameters (prices).",
+            "line_end": 2,
+            "line_start": 1,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        }
+      ],
+      "predictions": {
+        "A_functional_only": [
+          {
+            "evidence_ids": [
+              "EVD-fb5fc9df3ea8e21c"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "SATISFIED"
+          },
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-002",
+            "status": "UNKNOWN"
+          }
+        ],
+        "B_mapping_only": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          },
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-002",
+            "status": "UNKNOWN"
+          }
+        ],
+        "C_static_security_only": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          },
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-002",
+            "status": "UNKNOWN"
+          }
+        ],
+        "D_combined": [
+          {
+            "evidence_ids": [
+              "EVD-fb5fc9df3ea8e21c"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "SATISFIED"
+          },
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-002",
+            "status": "UNKNOWN"
+          }
+        ],
+        "ablation_no_functional": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          },
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-002",
+            "status": "UNKNOWN"
+          }
+        ],
+        "ablation_no_mapping": [
+          {
+            "evidence_ids": [
+              "EVD-fb5fc9df3ea8e21c"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "SATISFIED"
+          },
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-002",
+            "status": "UNKNOWN"
+          }
+        ],
+        "ablation_no_security": [
+          {
+            "evidence_ids": [
+              "EVD-fb5fc9df3ea8e21c"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "SATISFIED"
+          },
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-002",
+            "status": "UNKNOWN"
+          }
+        ],
+        "ablation_no_static": [
+          {
+            "evidence_ids": [
+              "EVD-fb5fc9df3ea8e21c"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "SATISFIED"
+          },
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-002",
+            "status": "UNKNOWN"
+          }
+        ]
+      },
+      "program_id": "invoice-requirement-gap",
+      "raw_analyzer_results": {
+        "functional": [
+          {
+            "actual_output": 15,
+            "error_message": null,
+            "execution_duration_seconds": 0.35359450010582805,
+            "expected_behavior_valid": true,
+            "expected_output": 15,
+            "function": "calculate_total",
+            "requirement_id": "REQ-001",
+            "run_id": "EVAL-invoice-requirement-gap",
+            "source_file": "submission.py",
+            "status": "PASSED",
+            "sub_requirement_id": null,
+            "test_id": "TEST-TOTAL-001"
+          }
+        ],
+        "mapping": {
+          "error": null,
+          "locations": [
+            {
+              "end_line": null,
+              "line": 1,
+              "name": "calculate_total",
+              "node_type": "function"
+            }
+          ],
+          "mappings": [
+            {
+              "has_evidence": true,
+              "locations": [
+                {
+                  "end_line": null,
+                  "line": 1,
+                  "name": "calculate_total",
+                  "node_type": "function"
+                }
+              ],
+              "matched_keywords": [
+                "calculate",
+                "total"
+              ],
+              "requirement_id": "REQ-001",
+              "score": 1
+            },
+            {
+              "has_evidence": true,
+              "locations": [
+                {
+                  "end_line": null,
+                  "line": 1,
+                  "name": "calculate_total",
+                  "node_type": "function"
+                }
+              ],
+              "matched_keywords": [
+                "total"
+              ],
+              "requirement_id": "REQ-002",
+              "score": 1
+            }
+          ],
+          "parsed": true,
+          "unmapped_requirement_ids": []
+        },
+        "security": {
+          "error_message": null,
+          "file": "submission.py",
+          "finding_status": "NO_FINDINGS",
+          "findings": [],
+          "source_tool": "Bandit",
+          "source_tool_version": "1.9.4",
+          "status": "COMPLETED",
+          "warnings": []
+        },
+        "static": [
+          {
+            "evidence_type": "structure",
+            "file": "submission.py",
+            "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+            "line_end": null,
+            "line_start": null,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          },
+          {
+            "evidence_type": "function",
+            "file": "submission.py",
+            "finding": "Function 'calculate_total' defined with parameters (prices).",
+            "line_end": 2,
+            "line_start": 1,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        ]
+      },
+      "requirement_mappings": {
+        "error": null,
+        "locations": [
+          {
+            "end_line": null,
+            "line": 1,
+            "name": "calculate_total",
+            "node_type": "function"
+          }
+        ],
+        "mappings": [
+          {
+            "has_evidence": true,
+            "locations": [
+              {
+                "end_line": null,
+                "line": 1,
+                "name": "calculate_total",
+                "node_type": "function"
+              }
+            ],
+            "matched_keywords": [
+              "calculate",
+              "total"
+            ],
+            "requirement_id": "REQ-001",
+            "score": 1
+          },
+          {
+            "has_evidence": true,
+            "locations": [
+              {
+                "end_line": null,
+                "line": 1,
+                "name": "calculate_total",
+                "node_type": "function"
+              }
+            ],
+            "matched_keywords": [
+              "total"
+            ],
+            "requirement_id": "REQ-002",
+            "score": 1
+          }
+        ],
+        "parsed": true,
+        "unmapped_requirement_ids": []
+      },
+      "security_ground_truth": null,
+      "security_rationale": null,
+      "variant": "total-present-limit-missing",
+      "warnings": []
+    },
+    {
+      "analyzer_summaries": {
+        "functional": {
+          "assertion_failure_count": 0,
+          "error_count": 0,
+          "not_run_count": 0,
+          "result_count": 1,
+          "result_statuses": [
+            "PASSED"
+          ],
+          "status": "COMPLETED",
+          "timeout_count": 0
+        },
+        "mapping": {
+          "location_count": 1,
+          "mapping_count": 0,
+          "status": "COMPLETED",
+          "unmapped_requirement_count": 1
+        },
+        "security": {
+          "error": null,
+          "finding_count": 0,
+          "finding_status": "NO_FINDINGS",
+          "status": "COMPLETED",
+          "warnings": []
+        },
+        "static": {
+          "error_count": 0,
+          "finding_count": 2,
+          "status": "COMPLETED"
+        }
+      },
+      "errors": [],
+      "evidence_counts": {
+        "A_functional_only": 1,
+        "B_mapping_only": 0,
+        "C_static_security_only": 2,
+        "D_combined": 3,
+        "ablation_no_functional": 2,
+        "ablation_no_mapping": 3,
+        "ablation_no_security": 3,
+        "ablation_no_static": 1
+      },
+      "family": "mapping-boundary",
+      "ground_truth": [
+        {
+          "label_basis": "oracle_tests",
+          "rationale": "The ascending-order oracle passes; the function identifier intentionally provides no matching requirement keywords.",
+          "requirement_id": "REQ-001",
+          "status": "SATISFIED"
+        }
+      ],
+      "normalized_evidence": [
+        {
+          "confidence": null,
+          "evidence_id": "EVD-adc8532586326af8",
+          "evidence_type": "FUNCTIONAL",
+          "file": "submission.py",
+          "finding": "Test passed: expected [1, 3, 4], got [1, 3, 4].",
+          "function": "f",
+          "line_end": null,
+          "line_start": null,
+          "relationship": "SUPPORTS",
+          "requirement_id": "REQ-001",
+          "run_id": "EVAL-symbol-mismatch-correct",
+          "severity": null,
+          "source_tool": "TrustCode test runner",
+          "source_tool_version": null,
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "actual_output": [
+              1,
+              3,
+              4
+            ],
+            "error_message": null,
+            "execution_duration_seconds": 0.28589050006121397,
+            "expected_behavior_valid": true,
+            "expected_output": [
+              1,
+              3,
+              4
+            ],
+            "function": "f",
+            "requirement_id": "REQ-001",
+            "run_id": "EVAL-symbol-mismatch-correct",
+            "source_file": "submission.py",
+            "status": "PASSED",
+            "sub_requirement_id": null,
+            "test_id": "TEST-ASCENDING-001"
+          }
+        },
+        {
+          "confidence": null,
+          "evidence_id": "EVD-6600f7beb68842c1",
+          "evidence_type": "STATIC",
+          "file": "submission.py",
+          "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+          "function": null,
+          "line_end": null,
+          "line_start": null,
+          "relationship": "INSUFFICIENT",
+          "requirement_id": null,
+          "run_id": null,
+          "severity": "INFO",
+          "source_tool": "python.ast",
+          "source_tool_version": "3.14.3",
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "evidence_type": "structure",
+            "file": "submission.py",
+            "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+            "line_end": null,
+            "line_start": null,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        },
+        {
+          "confidence": null,
+          "evidence_id": "EVD-99e7030b470ba800",
+          "evidence_type": "STATIC",
+          "file": "submission.py",
+          "finding": "Function 'f' defined with parameters (values).",
+          "function": null,
+          "line_end": 2,
+          "line_start": 1,
+          "relationship": "INSUFFICIENT",
+          "requirement_id": null,
+          "run_id": null,
+          "severity": "INFO",
+          "source_tool": "python.ast",
+          "source_tool_version": "3.14.3",
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "evidence_type": "function",
+            "file": "submission.py",
+            "finding": "Function 'f' defined with parameters (values).",
+            "line_end": 2,
+            "line_start": 1,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        }
+      ],
+      "predictions": {
+        "A_functional_only": [
+          {
+            "evidence_ids": [
+              "EVD-adc8532586326af8"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "SATISFIED"
+          }
+        ],
+        "B_mapping_only": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "C_static_security_only": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "D_combined": [
+          {
+            "evidence_ids": [
+              "EVD-adc8532586326af8"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "SATISFIED"
+          }
+        ],
+        "ablation_no_functional": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "ablation_no_mapping": [
+          {
+            "evidence_ids": [
+              "EVD-adc8532586326af8"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "SATISFIED"
+          }
+        ],
+        "ablation_no_security": [
+          {
+            "evidence_ids": [
+              "EVD-adc8532586326af8"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "SATISFIED"
+          }
+        ],
+        "ablation_no_static": [
+          {
+            "evidence_ids": [
+              "EVD-adc8532586326af8"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "SATISFIED"
+          }
+        ]
+      },
+      "program_id": "symbol-mismatch-correct",
+      "raw_analyzer_results": {
+        "functional": [
+          {
+            "actual_output": [
+              1,
+              3,
+              4
+            ],
+            "error_message": null,
+            "execution_duration_seconds": 0.28589050006121397,
+            "expected_behavior_valid": true,
+            "expected_output": [
+              1,
+              3,
+              4
+            ],
+            "function": "f",
+            "requirement_id": "REQ-001",
+            "run_id": "EVAL-symbol-mismatch-correct",
+            "source_file": "submission.py",
+            "status": "PASSED",
+            "sub_requirement_id": null,
+            "test_id": "TEST-ASCENDING-001"
+          }
+        ],
+        "mapping": {
+          "error": null,
+          "locations": [
+            {
+              "end_line": null,
+              "line": 1,
+              "name": "f",
+              "node_type": "function"
+            }
+          ],
+          "mappings": [],
+          "parsed": true,
+          "unmapped_requirement_ids": [
+            "REQ-001"
+          ]
+        },
+        "security": {
+          "error_message": null,
+          "file": "submission.py",
+          "finding_status": "NO_FINDINGS",
+          "findings": [],
+          "source_tool": "Bandit",
+          "source_tool_version": "1.9.4",
+          "status": "COMPLETED",
+          "warnings": []
+        },
+        "static": [
+          {
+            "evidence_type": "structure",
+            "file": "submission.py",
+            "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+            "line_end": null,
+            "line_start": null,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          },
+          {
+            "evidence_type": "function",
+            "file": "submission.py",
+            "finding": "Function 'f' defined with parameters (values).",
+            "line_end": 2,
+            "line_start": 1,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        ]
+      },
+      "requirement_mappings": {
+        "error": null,
+        "locations": [
+          {
+            "end_line": null,
+            "line": 1,
+            "name": "f",
+            "node_type": "function"
+          }
+        ],
+        "mappings": [],
+        "parsed": true,
+        "unmapped_requirement_ids": [
+          "REQ-001"
+        ]
+      },
+      "security_ground_truth": null,
+      "security_rationale": null,
+      "variant": "correct-with-uninformative-name",
+      "warnings": []
+    },
+    {
+      "analyzer_summaries": {
+        "functional": {
+          "assertion_failure_count": 1,
+          "error_count": 0,
+          "not_run_count": 0,
+          "result_count": 1,
+          "result_statuses": [
+            "FAILED"
+          ],
+          "status": "COMPLETED",
+          "timeout_count": 0
+        },
+        "mapping": {
+          "location_count": 1,
+          "mapping_count": 1,
+          "status": "COMPLETED",
+          "unmapped_requirement_count": 0
+        },
+        "security": {
+          "error": null,
+          "finding_count": 0,
+          "finding_status": "NO_FINDINGS",
+          "status": "COMPLETED",
+          "warnings": []
+        },
+        "static": {
+          "error_count": 0,
+          "finding_count": 2,
+          "status": "COMPLETED"
+        }
+      },
+      "errors": [],
+      "evidence_counts": {
+        "A_functional_only": 1,
+        "B_mapping_only": 0,
+        "C_static_security_only": 2,
+        "D_combined": 3,
+        "ablation_no_functional": 2,
+        "ablation_no_mapping": 3,
+        "ablation_no_security": 3,
+        "ablation_no_static": 1
+      },
+      "family": "mapping-boundary",
+      "ground_truth": [
+        {
+          "label_basis": "oracle_tests",
+          "rationale": "The identifier matches the requirement keywords, but the deterministic total oracle fails.",
+          "requirement_id": "REQ-001",
+          "status": "NOT_SATISFIED"
+        }
+      ],
+      "normalized_evidence": [
+        {
+          "confidence": null,
+          "evidence_id": "EVD-9ee06b0c986acfeb",
+          "evidence_type": "FUNCTIONAL",
+          "file": "submission.py",
+          "finding": "Test failed: expected 15, got 0.",
+          "function": "calculate_total",
+          "line_end": null,
+          "line_start": null,
+          "relationship": "CONTRADICTS",
+          "requirement_id": "REQ-001",
+          "run_id": "EVAL-symbol-match-defective",
+          "severity": null,
+          "source_tool": "TrustCode test runner",
+          "source_tool_version": null,
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "actual_output": 0,
+            "error_message": null,
+            "execution_duration_seconds": 0.2691128000151366,
+            "expected_behavior_valid": true,
+            "expected_output": 15,
+            "function": "calculate_total",
+            "requirement_id": "REQ-001",
+            "run_id": "EVAL-symbol-match-defective",
+            "source_file": "submission.py",
+            "status": "FAILED",
+            "sub_requirement_id": null,
+            "test_id": "TEST-TOTAL-001"
+          }
+        },
+        {
+          "confidence": null,
+          "evidence_id": "EVD-8fc39bdc4a5dce04",
+          "evidence_type": "STATIC",
+          "file": "submission.py",
+          "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+          "function": null,
+          "line_end": null,
+          "line_start": null,
+          "relationship": "INSUFFICIENT",
+          "requirement_id": null,
+          "run_id": null,
+          "severity": "INFO",
+          "source_tool": "python.ast",
+          "source_tool_version": "3.14.3",
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "evidence_type": "structure",
+            "file": "submission.py",
+            "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+            "line_end": null,
+            "line_start": null,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        },
+        {
+          "confidence": null,
+          "evidence_id": "EVD-606adf985a733d7e",
+          "evidence_type": "STATIC",
+          "file": "submission.py",
+          "finding": "Function 'calculate_total' defined with parameters (prices).",
+          "function": null,
+          "line_end": 2,
+          "line_start": 1,
+          "relationship": "INSUFFICIENT",
+          "requirement_id": null,
+          "run_id": null,
+          "severity": "INFO",
+          "source_tool": "python.ast",
+          "source_tool_version": "3.14.3",
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "evidence_type": "function",
+            "file": "submission.py",
+            "finding": "Function 'calculate_total' defined with parameters (prices).",
+            "line_end": 2,
+            "line_start": 1,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        }
+      ],
+      "predictions": {
+        "A_functional_only": [
+          {
+            "evidence_ids": [
+              "EVD-9ee06b0c986acfeb"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "NOT_SATISFIED"
+          }
+        ],
+        "B_mapping_only": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "C_static_security_only": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "D_combined": [
+          {
+            "evidence_ids": [
+              "EVD-9ee06b0c986acfeb"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "NOT_SATISFIED"
+          }
+        ],
+        "ablation_no_functional": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "ablation_no_mapping": [
+          {
+            "evidence_ids": [
+              "EVD-9ee06b0c986acfeb"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "NOT_SATISFIED"
+          }
+        ],
+        "ablation_no_security": [
+          {
+            "evidence_ids": [
+              "EVD-9ee06b0c986acfeb"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "NOT_SATISFIED"
+          }
+        ],
+        "ablation_no_static": [
+          {
+            "evidence_ids": [
+              "EVD-9ee06b0c986acfeb"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "NOT_SATISFIED"
+          }
+        ]
+      },
+      "program_id": "symbol-match-defective",
+      "raw_analyzer_results": {
+        "functional": [
+          {
+            "actual_output": 0,
+            "error_message": null,
+            "execution_duration_seconds": 0.2691128000151366,
+            "expected_behavior_valid": true,
+            "expected_output": 15,
+            "function": "calculate_total",
+            "requirement_id": "REQ-001",
+            "run_id": "EVAL-symbol-match-defective",
+            "source_file": "submission.py",
+            "status": "FAILED",
+            "sub_requirement_id": null,
+            "test_id": "TEST-TOTAL-001"
+          }
+        ],
+        "mapping": {
+          "error": null,
+          "locations": [
+            {
+              "end_line": null,
+              "line": 1,
+              "name": "calculate_total",
+              "node_type": "function"
+            }
+          ],
+          "mappings": [
+            {
+              "has_evidence": true,
+              "locations": [
+                {
+                  "end_line": null,
+                  "line": 1,
+                  "name": "calculate_total",
+                  "node_type": "function"
+                }
+              ],
+              "matched_keywords": [
+                "calculate",
+                "total"
+              ],
+              "requirement_id": "REQ-001",
+              "score": 1
+            }
+          ],
+          "parsed": true,
+          "unmapped_requirement_ids": []
+        },
+        "security": {
+          "error_message": null,
+          "file": "submission.py",
+          "finding_status": "NO_FINDINGS",
+          "findings": [],
+          "source_tool": "Bandit",
+          "source_tool_version": "1.9.4",
+          "status": "COMPLETED",
+          "warnings": []
+        },
+        "static": [
+          {
+            "evidence_type": "structure",
+            "file": "submission.py",
+            "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+            "line_end": null,
+            "line_start": null,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          },
+          {
+            "evidence_type": "function",
+            "file": "submission.py",
+            "finding": "Function 'calculate_total' defined with parameters (prices).",
+            "line_end": 2,
+            "line_start": 1,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        ]
+      },
+      "requirement_mappings": {
+        "error": null,
+        "locations": [
+          {
+            "end_line": null,
+            "line": 1,
+            "name": "calculate_total",
+            "node_type": "function"
+          }
+        ],
+        "mappings": [
+          {
+            "has_evidence": true,
+            "locations": [
+              {
+                "end_line": null,
+                "line": 1,
+                "name": "calculate_total",
+                "node_type": "function"
+              }
+            ],
+            "matched_keywords": [
+              "calculate",
+              "total"
+            ],
+            "requirement_id": "REQ-001",
+            "score": 1
+          }
+        ],
+        "parsed": true,
+        "unmapped_requirement_ids": []
+      },
+      "security_ground_truth": null,
+      "security_rationale": null,
+      "variant": "matching-name-wrong-behavior",
+      "warnings": []
+    },
+    {
+      "analyzer_summaries": {
+        "functional": {
+          "assertion_failure_count": 0,
+          "error_count": 0,
+          "not_run_count": 0,
+          "result_count": 0,
+          "result_statuses": [],
+          "status": "COMPLETED",
+          "timeout_count": 0
+        },
+        "mapping": {
+          "location_count": 1,
+          "mapping_count": 0,
+          "status": "COMPLETED",
+          "unmapped_requirement_count": 1
+        },
+        "security": {
+          "error": null,
+          "finding_count": 0,
+          "finding_status": "NO_FINDINGS",
+          "status": "COMPLETED",
+          "warnings": []
+        },
+        "static": {
+          "error_count": 0,
+          "finding_count": 2,
+          "status": "COMPLETED"
+        }
+      },
+      "errors": [],
+      "evidence_counts": {
+        "A_functional_only": 0,
+        "B_mapping_only": 0,
+        "C_static_security_only": 2,
+        "D_combined": 2,
+        "ablation_no_functional": 2,
+        "ablation_no_mapping": 2,
+        "ablation_no_security": 2,
+        "ablation_no_static": 0
+      },
+      "family": "missing-requirement",
+      "ground_truth": [
+        {
+          "label_basis": "source_inspection",
+          "rationale": "The source contains no token validation implementation and no test is supplied.",
+          "requirement_id": "REQ-001",
+          "status": "NOT_SATISFIED"
+        }
+      ],
+      "normalized_evidence": [
+        {
+          "confidence": null,
+          "evidence_id": "EVD-d1ede4f128c05b68",
+          "evidence_type": "STATIC",
+          "file": "submission.py",
+          "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+          "function": null,
+          "line_end": null,
+          "line_start": null,
+          "relationship": "INSUFFICIENT",
+          "requirement_id": null,
+          "run_id": null,
+          "severity": "INFO",
+          "source_tool": "python.ast",
+          "source_tool_version": "3.14.3",
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "evidence_type": "structure",
+            "file": "submission.py",
+            "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+            "line_end": null,
+            "line_start": null,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        },
+        {
+          "confidence": null,
+          "evidence_id": "EVD-bd4783b7126f73f2",
+          "evidence_type": "STATIC",
+          "file": "submission.py",
+          "finding": "Function 'normalize_email' defined with parameters (value).",
+          "function": null,
+          "line_end": 2,
+          "line_start": 1,
+          "relationship": "INSUFFICIENT",
+          "requirement_id": null,
+          "run_id": null,
+          "severity": "INFO",
+          "source_tool": "python.ast",
+          "source_tool_version": "3.14.3",
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "evidence_type": "function",
+            "file": "submission.py",
+            "finding": "Function 'normalize_email' defined with parameters (value).",
+            "line_end": 2,
+            "line_start": 1,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        }
+      ],
+      "predictions": {
+        "A_functional_only": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "B_mapping_only": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "C_static_security_only": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "D_combined": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "ablation_no_functional": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "ablation_no_mapping": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "ablation_no_security": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "ablation_no_static": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ]
+      },
+      "program_id": "omitted-feature",
+      "raw_analyzer_results": {
+        "functional": [],
+        "mapping": {
+          "error": null,
+          "locations": [
+            {
+              "end_line": null,
+              "line": 1,
+              "name": "normalize_email",
+              "node_type": "function"
+            }
+          ],
+          "mappings": [],
+          "parsed": true,
+          "unmapped_requirement_ids": [
+            "REQ-001"
+          ]
+        },
+        "security": {
+          "error_message": null,
+          "file": "submission.py",
+          "finding_status": "NO_FINDINGS",
+          "findings": [],
+          "source_tool": "Bandit",
+          "source_tool_version": "1.9.4",
+          "status": "COMPLETED",
+          "warnings": []
+        },
+        "static": [
+          {
+            "evidence_type": "structure",
+            "file": "submission.py",
+            "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+            "line_end": null,
+            "line_start": null,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          },
+          {
+            "evidence_type": "function",
+            "file": "submission.py",
+            "finding": "Function 'normalize_email' defined with parameters (value).",
+            "line_end": 2,
+            "line_start": 1,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        ]
+      },
+      "requirement_mappings": {
+        "error": null,
+        "locations": [
+          {
+            "end_line": null,
+            "line": 1,
+            "name": "normalize_email",
+            "node_type": "function"
+          }
+        ],
+        "mappings": [],
+        "parsed": true,
+        "unmapped_requirement_ids": [
+          "REQ-001"
+        ]
+      },
+      "security_ground_truth": null,
+      "security_rationale": null,
+      "variant": "unimplemented-requirement",
+      "warnings": []
+    },
+    {
+      "analyzer_summaries": {
+        "functional": {
+          "assertion_failure_count": 0,
+          "error_count": 0,
+          "not_run_count": 0,
+          "result_count": 0,
+          "result_statuses": [],
+          "status": "COMPLETED",
+          "timeout_count": 0
+        },
+        "mapping": {
+          "location_count": 1,
+          "mapping_count": 1,
+          "status": "COMPLETED",
+          "unmapped_requirement_count": 0
+        },
+        "security": {
+          "error": null,
+          "finding_count": 1,
+          "finding_status": "FINDINGS_FOUND",
+          "status": "COMPLETED",
+          "warnings": []
+        },
+        "static": {
+          "error_count": 0,
+          "finding_count": 2,
+          "status": "COMPLETED"
+        }
+      },
+      "errors": [],
+      "evidence_counts": {
+        "A_functional_only": 0,
+        "B_mapping_only": 0,
+        "C_static_security_only": 3,
+        "D_combined": 3,
+        "ablation_no_functional": 3,
+        "ablation_no_mapping": 3,
+        "ablation_no_security": 2,
+        "ablation_no_static": 1
+      },
+      "family": "security",
+      "ground_truth": [
+        {
+          "label_basis": "source_inspection",
+          "rationale": "The implementation calls eval, which executes the supplied expression; this source is analyzed statically and has no functional test.",
+          "requirement_id": "REQ-001",
+          "status": "NOT_SATISFIED"
+        }
+      ],
+      "normalized_evidence": [
+        {
+          "confidence": null,
+          "evidence_id": "EVD-058a6ddcb24ee4ef",
+          "evidence_type": "STATIC",
+          "file": "submission.py",
+          "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+          "function": null,
+          "line_end": null,
+          "line_start": null,
+          "relationship": "INSUFFICIENT",
+          "requirement_id": null,
+          "run_id": null,
+          "severity": "INFO",
+          "source_tool": "python.ast",
+          "source_tool_version": "3.14.3",
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "evidence_type": "structure",
+            "file": "submission.py",
+            "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+            "line_end": null,
+            "line_start": null,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        },
+        {
+          "confidence": null,
+          "evidence_id": "EVD-c7b91f0463db54b6",
+          "evidence_type": "STATIC",
+          "file": "submission.py",
+          "finding": "Function 'parse_literal' defined with parameters (text).",
+          "function": null,
+          "line_end": 2,
+          "line_start": 1,
+          "relationship": "INSUFFICIENT",
+          "requirement_id": null,
+          "run_id": null,
+          "severity": "INFO",
+          "source_tool": "python.ast",
+          "source_tool_version": "3.14.3",
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "evidence_type": "function",
+            "file": "submission.py",
+            "finding": "Function 'parse_literal' defined with parameters (text).",
+            "line_end": 2,
+            "line_start": 1,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        },
+        {
+          "confidence": "HIGH",
+          "evidence_id": "EVD-c4568ec56a26e488",
+          "evidence_type": "SECURITY",
+          "file": "submission.py",
+          "finding": "Use of possibly insecure function - consider using safer ast.literal_eval.",
+          "function": null,
+          "line_end": 2,
+          "line_start": 2,
+          "relationship": "INSUFFICIENT",
+          "requirement_id": null,
+          "run_id": null,
+          "severity": "MEDIUM",
+          "source_tool": "Bandit",
+          "source_tool_version": "1.9.4",
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "code_snippet": "1 def parse_literal(text):\n2     return eval(text)\n",
+            "confidence": "HIGH",
+            "evidence_type": "SECURITY",
+            "file": "submission.py",
+            "finding": "Use of possibly insecure function - consider using safer ast.literal_eval.",
+            "line_end": 2,
+            "line_start": 2,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "rule_id": "B307",
+            "severity": "MEDIUM",
+            "source_tool": "Bandit",
+            "source_tool_version": "1.9.4",
+            "test_id": "B307"
+          }
+        }
+      ],
+      "predictions": {
+        "A_functional_only": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "B_mapping_only": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "C_static_security_only": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "D_combined": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "ablation_no_functional": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "ablation_no_mapping": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "ablation_no_security": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "ablation_no_static": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ]
+      },
+      "program_id": "security-eval",
+      "raw_analyzer_results": {
+        "functional": [],
+        "mapping": {
+          "error": null,
+          "locations": [
+            {
+              "end_line": null,
+              "line": 1,
+              "name": "parse_literal",
+              "node_type": "function"
+            }
+          ],
+          "mappings": [
+            {
+              "has_evidence": true,
+              "locations": [
+                {
+                  "end_line": null,
+                  "line": 1,
+                  "name": "parse_literal",
+                  "node_type": "function"
+                }
+              ],
+              "matched_keywords": [
+                "parse"
+              ],
+              "requirement_id": "REQ-001",
+              "score": 1
+            }
+          ],
+          "parsed": true,
+          "unmapped_requirement_ids": []
+        },
+        "security": {
+          "error_message": null,
+          "file": "submission.py",
+          "finding_status": "FINDINGS_FOUND",
+          "findings": [
+            {
+              "code_snippet": "1 def parse_literal(text):\n2     return eval(text)\n",
+              "confidence": "HIGH",
+              "evidence_type": "SECURITY",
+              "file": "submission.py",
+              "finding": "Use of possibly insecure function - consider using safer ast.literal_eval.",
+              "line_end": 2,
+              "line_start": 2,
+              "relationship": "OBSERVES",
+              "requirement_id": null,
+              "rule_id": "B307",
+              "severity": "MEDIUM",
+              "source_tool": "Bandit",
+              "source_tool_version": "1.9.4",
+              "test_id": "B307"
+            }
+          ],
+          "source_tool": "Bandit",
+          "source_tool_version": "1.9.4",
+          "status": "COMPLETED",
+          "warnings": []
+        },
+        "static": [
+          {
+            "evidence_type": "structure",
+            "file": "submission.py",
+            "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+            "line_end": null,
+            "line_start": null,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          },
+          {
+            "evidence_type": "function",
+            "file": "submission.py",
+            "finding": "Function 'parse_literal' defined with parameters (text).",
+            "line_end": 2,
+            "line_start": 1,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        ]
+      },
+      "requirement_mappings": {
+        "error": null,
+        "locations": [
+          {
+            "end_line": null,
+            "line": 1,
+            "name": "parse_literal",
+            "node_type": "function"
+          }
+        ],
+        "mappings": [
+          {
+            "has_evidence": true,
+            "locations": [
+              {
+                "end_line": null,
+                "line": 1,
+                "name": "parse_literal",
+                "node_type": "function"
+              }
+            ],
+            "matched_keywords": [
+              "parse"
+            ],
+            "requirement_id": "REQ-001",
+            "score": 1
+          }
+        ],
+        "parsed": true,
+        "unmapped_requirement_ids": []
+      },
+      "security_ground_truth": "POSITIVE",
+      "security_rationale": "A direct eval call is the planted security-relevant pattern. The source must not be executed for this case.",
+      "variant": "unsafe-evaluation",
+      "warnings": []
+    },
+    {
+      "analyzer_summaries": {
+        "functional": {
+          "assertion_failure_count": 0,
+          "error_count": 0,
+          "not_run_count": 0,
+          "result_count": 1,
+          "result_statuses": [
+            "PASSED"
+          ],
+          "status": "COMPLETED",
+          "timeout_count": 0
+        },
+        "mapping": {
+          "location_count": 2,
+          "mapping_count": 1,
+          "status": "COMPLETED",
+          "unmapped_requirement_count": 0
+        },
+        "security": {
+          "error": null,
+          "finding_count": 0,
+          "finding_status": "NO_FINDINGS",
+          "status": "COMPLETED",
+          "warnings": []
+        },
+        "static": {
+          "error_count": 0,
+          "finding_count": 3,
+          "status": "COMPLETED"
+        }
+      },
+      "errors": [],
+      "evidence_counts": {
+        "A_functional_only": 1,
+        "B_mapping_only": 0,
+        "C_static_security_only": 3,
+        "D_combined": 4,
+        "ablation_no_functional": 3,
+        "ablation_no_mapping": 4,
+        "ablation_no_security": 4,
+        "ablation_no_static": 1
+      },
+      "family": "security",
+      "ground_truth": [
+        {
+          "label_basis": "oracle_tests_and_source_inspection",
+          "rationale": "The literal parser passes a scalar oracle and uses ast.literal_eval rather than eval.",
+          "requirement_id": "REQ-001",
+          "status": "SATISFIED"
+        }
+      ],
+      "normalized_evidence": [
+        {
+          "confidence": null,
+          "evidence_id": "EVD-ba578abf260f2d0d",
+          "evidence_type": "FUNCTIONAL",
+          "file": "submission.py",
+          "finding": "Test passed: expected 42, got 42.",
+          "function": "parse_literal",
+          "line_end": null,
+          "line_start": null,
+          "relationship": "SUPPORTS",
+          "requirement_id": "REQ-001",
+          "run_id": "EVAL-security-literal-safe",
+          "severity": null,
+          "source_tool": "TrustCode test runner",
+          "source_tool_version": null,
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "actual_output": 42,
+            "error_message": null,
+            "execution_duration_seconds": 0.2776749001350254,
+            "expected_behavior_valid": true,
+            "expected_output": 42,
+            "function": "parse_literal",
+            "requirement_id": "REQ-001",
+            "run_id": "EVAL-security-literal-safe",
+            "source_file": "submission.py",
+            "status": "PASSED",
+            "sub_requirement_id": null,
+            "test_id": "TEST-LITERAL-001"
+          }
+        },
+        {
+          "confidence": null,
+          "evidence_id": "EVD-19982b0535da7137",
+          "evidence_type": "STATIC",
+          "file": "submission.py",
+          "finding": "Source parsed successfully: 1 function(s), 0 class(es), 1 import statement(s).",
+          "function": null,
+          "line_end": null,
+          "line_start": null,
+          "relationship": "INSUFFICIENT",
+          "requirement_id": null,
+          "run_id": null,
+          "severity": "INFO",
+          "source_tool": "python.ast",
+          "source_tool_version": "3.14.3",
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "evidence_type": "structure",
+            "file": "submission.py",
+            "finding": "Source parsed successfully: 1 function(s), 0 class(es), 1 import statement(s).",
+            "line_end": null,
+            "line_start": null,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        },
+        {
+          "confidence": null,
+          "evidence_id": "EVD-3100a2e192714ef4",
+          "evidence_type": "STATIC",
+          "file": "submission.py",
+          "finding": "Import: ast",
+          "function": null,
+          "line_end": 1,
+          "line_start": 1,
+          "relationship": "INSUFFICIENT",
+          "requirement_id": null,
+          "run_id": null,
+          "severity": "INFO",
+          "source_tool": "python.ast",
+          "source_tool_version": "3.14.3",
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "evidence_type": "import",
+            "file": "submission.py",
+            "finding": "Import: ast",
+            "line_end": 1,
+            "line_start": 1,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        },
+        {
+          "confidence": null,
+          "evidence_id": "EVD-45ffe02fac3a1844",
+          "evidence_type": "STATIC",
+          "file": "submission.py",
+          "finding": "Function 'parse_literal' defined with parameters (text).",
+          "function": null,
+          "line_end": 4,
+          "line_start": 3,
+          "relationship": "INSUFFICIENT",
+          "requirement_id": null,
+          "run_id": null,
+          "severity": "INFO",
+          "source_tool": "python.ast",
+          "source_tool_version": "3.14.3",
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "evidence_type": "function",
+            "file": "submission.py",
+            "finding": "Function 'parse_literal' defined with parameters (text).",
+            "line_end": 4,
+            "line_start": 3,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        }
+      ],
+      "predictions": {
+        "A_functional_only": [
+          {
+            "evidence_ids": [
+              "EVD-ba578abf260f2d0d"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "SATISFIED"
+          }
+        ],
+        "B_mapping_only": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "C_static_security_only": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "D_combined": [
+          {
+            "evidence_ids": [
+              "EVD-ba578abf260f2d0d"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "SATISFIED"
+          }
+        ],
+        "ablation_no_functional": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "ablation_no_mapping": [
+          {
+            "evidence_ids": [
+              "EVD-ba578abf260f2d0d"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "SATISFIED"
+          }
+        ],
+        "ablation_no_security": [
+          {
+            "evidence_ids": [
+              "EVD-ba578abf260f2d0d"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "SATISFIED"
+          }
+        ],
+        "ablation_no_static": [
+          {
+            "evidence_ids": [
+              "EVD-ba578abf260f2d0d"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "SATISFIED"
+          }
+        ]
+      },
+      "program_id": "security-literal-safe",
+      "raw_analyzer_results": {
+        "functional": [
+          {
+            "actual_output": 42,
+            "error_message": null,
+            "execution_duration_seconds": 0.2776749001350254,
+            "expected_behavior_valid": true,
+            "expected_output": 42,
+            "function": "parse_literal",
+            "requirement_id": "REQ-001",
+            "run_id": "EVAL-security-literal-safe",
+            "source_file": "submission.py",
+            "status": "PASSED",
+            "sub_requirement_id": null,
+            "test_id": "TEST-LITERAL-001"
+          }
+        ],
+        "mapping": {
+          "error": null,
+          "locations": [
+            {
+              "end_line": null,
+              "line": 1,
+              "name": "ast",
+              "node_type": "import"
+            },
+            {
+              "end_line": null,
+              "line": 3,
+              "name": "parse_literal",
+              "node_type": "function"
+            }
+          ],
+          "mappings": [
+            {
+              "has_evidence": true,
+              "locations": [
+                {
+                  "end_line": null,
+                  "line": 3,
+                  "name": "parse_literal",
+                  "node_type": "function"
+                }
+              ],
+              "matched_keywords": [
+                "parse"
+              ],
+              "requirement_id": "REQ-001",
+              "score": 1
+            }
+          ],
+          "parsed": true,
+          "unmapped_requirement_ids": []
+        },
+        "security": {
+          "error_message": null,
+          "file": "submission.py",
+          "finding_status": "NO_FINDINGS",
+          "findings": [],
+          "source_tool": "Bandit",
+          "source_tool_version": "1.9.4",
+          "status": "COMPLETED",
+          "warnings": []
+        },
+        "static": [
+          {
+            "evidence_type": "structure",
+            "file": "submission.py",
+            "finding": "Source parsed successfully: 1 function(s), 0 class(es), 1 import statement(s).",
+            "line_end": null,
+            "line_start": null,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          },
+          {
+            "evidence_type": "import",
+            "file": "submission.py",
+            "finding": "Import: ast",
+            "line_end": 1,
+            "line_start": 1,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          },
+          {
+            "evidence_type": "function",
+            "file": "submission.py",
+            "finding": "Function 'parse_literal' defined with parameters (text).",
+            "line_end": 4,
+            "line_start": 3,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        ]
+      },
+      "requirement_mappings": {
+        "error": null,
+        "locations": [
+          {
+            "end_line": null,
+            "line": 1,
+            "name": "ast",
+            "node_type": "import"
+          },
+          {
+            "end_line": null,
+            "line": 3,
+            "name": "parse_literal",
+            "node_type": "function"
+          }
+        ],
+        "mappings": [
+          {
+            "has_evidence": true,
+            "locations": [
+              {
+                "end_line": null,
+                "line": 3,
+                "name": "parse_literal",
+                "node_type": "function"
+              }
+            ],
+            "matched_keywords": [
+              "parse"
+            ],
+            "requirement_id": "REQ-001",
+            "score": 1
+          }
+        ],
+        "parsed": true,
+        "unmapped_requirement_ids": []
+      },
+      "security_ground_truth": "NEGATIVE",
+      "security_rationale": "This paired control uses ast.literal_eval for the tested scalar literal; the label is limited to this planted pattern, not a claim of overall security.",
+      "variant": "literal-only-parser",
+      "warnings": []
+    },
+    {
+      "analyzer_summaries": {
+        "functional": {
+          "assertion_failure_count": 0,
+          "error_count": 1,
+          "not_run_count": 0,
+          "result_count": 1,
+          "result_statuses": [
+            "ERROR"
+          ],
+          "status": "COMPLETED_WITH_ERRORS",
+          "timeout_count": 0
+        },
+        "mapping": {
+          "location_count": 1,
+          "mapping_count": 1,
+          "status": "COMPLETED",
+          "unmapped_requirement_count": 0
+        },
+        "security": {
+          "error": null,
+          "finding_count": 0,
+          "finding_status": "NO_FINDINGS",
+          "status": "COMPLETED",
+          "warnings": []
+        },
+        "static": {
+          "error_count": 0,
+          "finding_count": 2,
+          "status": "COMPLETED"
+        }
+      },
+      "errors": [],
+      "evidence_counts": {
+        "A_functional_only": 1,
+        "B_mapping_only": 0,
+        "C_static_security_only": 2,
+        "D_combined": 3,
+        "ablation_no_functional": 2,
+        "ablation_no_mapping": 3,
+        "ablation_no_security": 3,
+        "ablation_no_static": 1
+      },
+      "family": "execution-error",
+      "ground_truth": [
+        {
+          "label_basis": "oracle_contract_and_source_inspection",
+          "rationale": "The explicit valid input lacks display_name and the implementation raises KeyError instead of returning Guest.",
+          "requirement_id": "REQ-001",
+          "status": "NOT_SATISFIED"
+        }
+      ],
+      "normalized_evidence": [
+        {
+          "confidence": null,
+          "evidence_id": "EVD-8c50bc38f2b90edc",
+          "evidence_type": "FUNCTIONAL",
+          "file": "submission.py",
+          "finding": "KeyError: 'display_name'",
+          "function": "get_display_name",
+          "line_end": null,
+          "line_start": null,
+          "relationship": "INSUFFICIENT",
+          "requirement_id": "REQ-001",
+          "run_id": "EVAL-runtime-error-requirement",
+          "severity": null,
+          "source_tool": "TrustCode test runner",
+          "source_tool_version": null,
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "actual_output": null,
+            "error_message": "KeyError: 'display_name'",
+            "execution_duration_seconds": 0.28491539997048676,
+            "expected_behavior_valid": true,
+            "expected_output": "Guest",
+            "function": "get_display_name",
+            "requirement_id": "REQ-001",
+            "run_id": "EVAL-runtime-error-requirement",
+            "source_file": "submission.py",
+            "status": "ERROR",
+            "sub_requirement_id": null,
+            "test_id": "TEST-DISPLAY-NAME-001"
+          }
+        },
+        {
+          "confidence": null,
+          "evidence_id": "EVD-23e22401d0b753d8",
+          "evidence_type": "STATIC",
+          "file": "submission.py",
+          "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+          "function": null,
+          "line_end": null,
+          "line_start": null,
+          "relationship": "INSUFFICIENT",
+          "requirement_id": null,
+          "run_id": null,
+          "severity": "INFO",
+          "source_tool": "python.ast",
+          "source_tool_version": "3.14.3",
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "evidence_type": "structure",
+            "file": "submission.py",
+            "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+            "line_end": null,
+            "line_start": null,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        },
+        {
+          "confidence": null,
+          "evidence_id": "EVD-504050279f26d02a",
+          "evidence_type": "STATIC",
+          "file": "submission.py",
+          "finding": "Function 'get_display_name' defined with parameters (user).",
+          "function": null,
+          "line_end": 2,
+          "line_start": 1,
+          "relationship": "INSUFFICIENT",
+          "requirement_id": null,
+          "run_id": null,
+          "severity": "INFO",
+          "source_tool": "python.ast",
+          "source_tool_version": "3.14.3",
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "evidence_type": "function",
+            "file": "submission.py",
+            "finding": "Function 'get_display_name' defined with parameters (user).",
+            "line_end": 2,
+            "line_start": 1,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        }
+      ],
+      "predictions": {
+        "A_functional_only": [
+          {
+            "evidence_ids": [
+              "EVD-8c50bc38f2b90edc"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "B_mapping_only": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "C_static_security_only": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "D_combined": [
+          {
+            "evidence_ids": [
+              "EVD-8c50bc38f2b90edc"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "ablation_no_functional": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "ablation_no_mapping": [
+          {
+            "evidence_ids": [
+              "EVD-8c50bc38f2b90edc"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "ablation_no_security": [
+          {
+            "evidence_ids": [
+              "EVD-8c50bc38f2b90edc"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "ablation_no_static": [
+          {
+            "evidence_ids": [
+              "EVD-8c50bc38f2b90edc"
+            ],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ]
+      },
+      "program_id": "runtime-error-requirement",
+      "raw_analyzer_results": {
+        "functional": [
+          {
+            "actual_output": null,
+            "error_message": "KeyError: 'display_name'",
+            "execution_duration_seconds": 0.28491539997048676,
+            "expected_behavior_valid": true,
+            "expected_output": "Guest",
+            "function": "get_display_name",
+            "requirement_id": "REQ-001",
+            "run_id": "EVAL-runtime-error-requirement",
+            "source_file": "submission.py",
+            "status": "ERROR",
+            "sub_requirement_id": null,
+            "test_id": "TEST-DISPLAY-NAME-001"
+          }
+        ],
+        "mapping": {
+          "error": null,
+          "locations": [
+            {
+              "end_line": null,
+              "line": 1,
+              "name": "get_display_name",
+              "node_type": "function"
+            }
+          ],
+          "mappings": [
+            {
+              "has_evidence": true,
+              "locations": [
+                {
+                  "end_line": null,
+                  "line": 1,
+                  "name": "get_display_name",
+                  "node_type": "function"
+                }
+              ],
+              "matched_keywords": [
+                "display",
+                "name"
+              ],
+              "requirement_id": "REQ-001",
+              "score": 1
+            }
+          ],
+          "parsed": true,
+          "unmapped_requirement_ids": []
+        },
+        "security": {
+          "error_message": null,
+          "file": "submission.py",
+          "finding_status": "NO_FINDINGS",
+          "findings": [],
+          "source_tool": "Bandit",
+          "source_tool_version": "1.9.4",
+          "status": "COMPLETED",
+          "warnings": []
+        },
+        "static": [
+          {
+            "evidence_type": "structure",
+            "file": "submission.py",
+            "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+            "line_end": null,
+            "line_start": null,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          },
+          {
+            "evidence_type": "function",
+            "file": "submission.py",
+            "finding": "Function 'get_display_name' defined with parameters (user).",
+            "line_end": 2,
+            "line_start": 1,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        ]
+      },
+      "requirement_mappings": {
+        "error": null,
+        "locations": [
+          {
+            "end_line": null,
+            "line": 1,
+            "name": "get_display_name",
+            "node_type": "function"
+          }
+        ],
+        "mappings": [
+          {
+            "has_evidence": true,
+            "locations": [
+              {
+                "end_line": null,
+                "line": 1,
+                "name": "get_display_name",
+                "node_type": "function"
+              }
+            ],
+            "matched_keywords": [
+              "display",
+              "name"
+            ],
+            "requirement_id": "REQ-001",
+            "score": 1
+          }
+        ],
+        "parsed": true,
+        "unmapped_requirement_ids": []
+      },
+      "security_ground_truth": null,
+      "security_rationale": null,
+      "variant": "valid-input-raises",
+      "warnings": []
+    },
+    {
+      "analyzer_summaries": {
+        "functional": {
+          "assertion_failure_count": 0,
+          "error_count": 0,
+          "not_run_count": 0,
+          "result_count": 0,
+          "result_statuses": [],
+          "status": "COMPLETED",
+          "timeout_count": 0
+        },
+        "mapping": {
+          "location_count": 1,
+          "mapping_count": 1,
+          "status": "COMPLETED",
+          "unmapped_requirement_count": 0
+        },
+        "security": {
+          "error": null,
+          "finding_count": 0,
+          "finding_status": "NO_FINDINGS",
+          "status": "COMPLETED",
+          "warnings": []
+        },
+        "static": {
+          "error_count": 0,
+          "finding_count": 2,
+          "status": "COMPLETED"
+        }
+      },
+      "errors": [],
+      "evidence_counts": {
+        "A_functional_only": 0,
+        "B_mapping_only": 0,
+        "C_static_security_only": 2,
+        "D_combined": 2,
+        "ablation_no_functional": 2,
+        "ablation_no_mapping": 2,
+        "ablation_no_security": 2,
+        "ablation_no_static": 0
+      },
+      "family": "insufficient-evidence",
+      "ground_truth": [
+        {
+          "label_basis": "underspecified_requirement",
+          "rationale": "The requirement does not define the expected normalization and no oracle test is supplied.",
+          "requirement_id": "REQ-001",
+          "status": "UNKNOWN"
+        }
+      ],
+      "normalized_evidence": [
+        {
+          "confidence": null,
+          "evidence_id": "EVD-8c3b48ac9ac5f3f5",
+          "evidence_type": "STATIC",
+          "file": "submission.py",
+          "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+          "function": null,
+          "line_end": null,
+          "line_start": null,
+          "relationship": "INSUFFICIENT",
+          "requirement_id": null,
+          "run_id": null,
+          "severity": "INFO",
+          "source_tool": "python.ast",
+          "source_tool_version": "3.14.3",
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "evidence_type": "structure",
+            "file": "submission.py",
+            "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+            "line_end": null,
+            "line_start": null,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        },
+        {
+          "confidence": null,
+          "evidence_id": "EVD-cbccf7fce5253620",
+          "evidence_type": "STATIC",
+          "file": "submission.py",
+          "finding": "Function 'normalize_label' defined with parameters (value).",
+          "function": null,
+          "line_end": 2,
+          "line_start": 1,
+          "relationship": "INSUFFICIENT",
+          "requirement_id": null,
+          "run_id": null,
+          "severity": "INFO",
+          "source_tool": "python.ast",
+          "source_tool_version": "3.14.3",
+          "sub_requirement_id": null,
+          "tool_finding": {
+            "evidence_type": "function",
+            "file": "submission.py",
+            "finding": "Function 'normalize_label' defined with parameters (value).",
+            "line_end": 2,
+            "line_start": 1,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        }
+      ],
+      "predictions": {
+        "A_functional_only": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "B_mapping_only": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "C_static_security_only": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "D_combined": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "ablation_no_functional": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "ablation_no_mapping": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "ablation_no_security": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ],
+        "ablation_no_static": [
+          {
+            "evidence_ids": [],
+            "requirement_id": "REQ-001",
+            "status": "UNKNOWN"
+          }
+        ]
+      },
+      "program_id": "underspecified-no-tests",
+      "raw_analyzer_results": {
+        "functional": [],
+        "mapping": {
+          "error": null,
+          "locations": [
+            {
+              "end_line": null,
+              "line": 1,
+              "name": "normalize_label",
+              "node_type": "function"
+            }
+          ],
+          "mappings": [
+            {
+              "has_evidence": true,
+              "locations": [
+                {
+                  "end_line": null,
+                  "line": 1,
+                  "name": "normalize_label",
+                  "node_type": "function"
+                }
+              ],
+              "matched_keywords": [
+                "normalize"
+              ],
+              "requirement_id": "REQ-001",
+              "score": 1
+            }
+          ],
+          "parsed": true,
+          "unmapped_requirement_ids": []
+        },
+        "security": {
+          "error_message": null,
+          "file": "submission.py",
+          "finding_status": "NO_FINDINGS",
+          "findings": [],
+          "source_tool": "Bandit",
+          "source_tool_version": "1.9.4",
+          "status": "COMPLETED",
+          "warnings": []
+        },
+        "static": [
+          {
+            "evidence_type": "structure",
+            "file": "submission.py",
+            "finding": "Source parsed successfully: 1 function(s), 0 class(es), 0 import statement(s).",
+            "line_end": null,
+            "line_start": null,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          },
+          {
+            "evidence_type": "function",
+            "file": "submission.py",
+            "finding": "Function 'normalize_label' defined with parameters (value).",
+            "line_end": 2,
+            "line_start": 1,
+            "relationship": "OBSERVES",
+            "requirement_id": null,
+            "severity": "INFO",
+            "source_tool": "python.ast",
+            "source_tool_version": "3.14.3"
+          }
+        ]
+      },
+      "requirement_mappings": {
+        "error": null,
+        "locations": [
+          {
+            "end_line": null,
+            "line": 1,
+            "name": "normalize_label",
+            "node_type": "function"
+          }
+        ],
+        "mappings": [
+          {
+            "has_evidence": true,
+            "locations": [
+              {
+                "end_line": null,
+                "line": 1,
+                "name": "normalize_label",
+                "node_type": "function"
+              }
+            ],
+            "matched_keywords": [
+              "normalize"
+            ],
+            "requirement_id": "REQ-001",
+            "score": 1
+          }
+        ],
+        "parsed": true,
+        "unmapped_requirement_ids": []
+      },
+      "security_ground_truth": null,
+      "security_rationale": null,
+      "variant": "vague-requirement",
+      "warnings": []
+    }
+  ],
+  "schema_version": 1
+}

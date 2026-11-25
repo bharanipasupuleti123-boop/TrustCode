@@ -1,4 +1,4 @@
-"""Orchestrate TrustCode's Person 2 verification pipeline.
+"""Orchestrate the TrustCode verification pipeline.
 
 Example::
 
@@ -27,10 +27,11 @@ Example::
 
 Submitted code is only executed by ``test_runner`` in its worker process;
 static analysis, fusion, and report generation do not execute it. The worker
-process is not a secure sandbox. Bandit is an optional external executable
-and may be unavailable. The test runner currently creates its own run ID;
-that runner-issued ID is retained in functional raw/normalized evidence, while
-the caller-provided ID identifies the enclosing pipeline run and report files.
+has a sanitized environment and OS resource/process limits where supported,
+but is not a secure sandbox: it still runs as the service account and can
+access host files and network resources. Bandit is an optional external
+executable and may be unavailable. The pipeline passes its run ID to the
+functional runner, so evidence and report files share the same run identifier.
 """
 
 from __future__ import annotations
@@ -45,10 +46,12 @@ from typing import Any
 
 from backend.evidence.fusion import assess_requirements
 from backend.evidence.normalizer import normalize_evidence
+from backend.mapping.ast_mapper import map_requirements_to_code
 from backend.reports.report_generator import (
     generate_html_report,
     generate_json_report,
 )
+from backend.requirements.models import AtomicRequirement
 from backend.verification import security_analyzer, static_analyzer, test_runner
 
 
@@ -68,6 +71,37 @@ def _validate_records(value: Any, label: str) -> list[Mapping[str, Any]]:
 
     if any(not isinstance(record, Mapping) for record in records):
         raise TypeError(f"Every item in {label} must be a mapping.")
+    return records
+
+
+def _requirement_records(value: Any) -> list[Mapping[str, Any]]:
+    """Accept extracted requirement models and their serialized field names."""
+    if isinstance(value, AtomicRequirement):
+        candidates = [value]
+    elif isinstance(value, Mapping):
+        candidates = [value]
+    elif isinstance(value, (str, bytes)) or value is None:
+        return _validate_records(value, "requirements")
+    elif isinstance(value, Iterable):
+        candidates = list(value)
+    else:
+        return _validate_records(value, "requirements")
+
+    records: list[Mapping[str, Any]] = []
+    for candidate in candidates:
+        if isinstance(candidate, AtomicRequirement):
+            candidate = candidate.to_dict()
+        if not isinstance(candidate, Mapping):
+            raise TypeError(
+                "Every item in requirements must be a mapping or an "
+                "AtomicRequirement.",
+            )
+        record = dict(candidate)
+        if "requirement_id" not in record and "id" in record:
+            record["requirement_id"] = record["id"]
+        if "description" not in record and "text" in record:
+            record["description"] = record["text"]
+        records.append(record)
     return records
 
 
@@ -93,6 +127,18 @@ def _validate_test_cases(test_cases: list[Mapping[str, Any]]) -> None:
         ):
             raise ValueError(
                 f"{label}.requirement_id must be a non-empty string when supplied.",
+            )
+        sub_requirement_id = case.get("sub_requirement_id")
+        if sub_requirement_id is not None and (
+            not isinstance(sub_requirement_id, str)
+            or not sub_requirement_id.strip()
+        ):
+            raise ValueError(
+                f"{label}.sub_requirement_id must be a non-empty string when supplied.",
+            )
+        if sub_requirement_id is not None and requirement_id is None:
+            raise ValueError(
+                f"{label}.sub_requirement_id requires a requirement_id.",
             )
         expected_behavior_valid = case.get("expected_behavior_valid")
         if expected_behavior_valid is not None and not isinstance(
@@ -137,7 +183,18 @@ def _safe_analyzer_call(
             for item in results
             if isinstance(item, Mapping)
         ]
-        failures = [status for status in statuses if status in {"ERROR", "TIMEOUT"}]
+        not_run_results = [
+            item for item in results
+            if isinstance(item, Mapping) and item.get("status") == "NOT_RUN"
+        ]
+        failures = [
+            status for status in statuses
+            if status in {"ERROR", "TIMEOUT", "NOT_RUN"}
+        ]
+        for item in not_run_results:
+            test_id = item.get("test_id", "unknown")
+            message = item.get("error_message") or "Functional test was not run."
+            errors.append(f"functional: {test_id} was not run: {message}")
         summary = {
             "status": "COMPLETED_WITH_ERRORS" if failures else "COMPLETED",
             "result_count": len(results),
@@ -145,6 +202,7 @@ def _safe_analyzer_call(
             "assertion_failure_count": sum(status == "FAILED" for status in statuses),
             "error_count": sum(status == "ERROR" for status in statuses),
             "timeout_count": sum(status == "TIMEOUT" for status in statuses),
+            "not_run_count": sum(status == "NOT_RUN" for status in statuses),
         }
         return raw_result, summary
 
@@ -238,9 +296,10 @@ def run_pipeline(
 ) -> dict[str, Any]:
     """Execute the full verification flow and return its results and paths.
 
-    Requirements are mappings with explicit non-empty ``requirement_id``
-    values. Test cases use the ``test_id``, ``function``, ``args`` and
-    ``expected`` interface accepted by :func:`test_runner.run_tests`;
+    Requirements are mappings with non-empty ``requirement_id`` values, or
+    extracted :class:`AtomicRequirement` records (``id``/``text``). Test cases
+    use the ``test_id``, ``function``, ``args`` and ``expected`` interface
+    accepted by :func:`test_runner.run_tests`;
     ``requirement_id`` is optional and is never inferred.
 
     Configuration keys:
@@ -262,7 +321,7 @@ def run_pipeline(
             "run_id may contain only letters, numbers, dots, underscores, and hyphens.",
         )
 
-    requirement_records = _validate_records(requirements, "requirements")
+    requirement_records = _requirement_records(requirements)
     test_case_records = _validate_records(test_cases, "test_cases")
     requirement_ids = [
         _required_text(requirement, "requirement_id", f"requirements[{index}]")
@@ -272,6 +331,45 @@ def run_pipeline(
         raise ValueError("Requirement IDs must be unique within a pipeline run.")
     _validate_test_cases(test_case_records)
     requirement_ids_set = set(requirement_ids)
+    declared_scopes: dict[str, set[str]] = {}
+    for index, requirement in enumerate(requirement_records):
+        raw_scopes = requirement.get("sub_requirements", [])
+        if not isinstance(raw_scopes, (list, tuple, set, frozenset)):
+            raise ValueError(
+                f"requirements[{index}].sub_requirements must be a collection.",
+            )
+        scope_ids: list[str] = []
+        for scope in raw_scopes:
+            if isinstance(scope, str):
+                scope_id = scope.strip()
+            elif isinstance(scope, Mapping):
+                raw_id = scope.get("sub_requirement_id", scope.get("id"))
+                scope_id = raw_id.strip() if isinstance(raw_id, str) else ""
+            else:
+                scope_id = ""
+            if not scope_id:
+                raise ValueError(
+                    f"requirements[{index}].sub_requirements must contain "
+                    "non-empty scope IDs.",
+                )
+            scope_ids.append(scope_id)
+        if len(scope_ids) != len(set(scope_ids)):
+            raise ValueError(
+                f"requirements[{index}].sub_requirements must be unique.",
+            )
+        declared_scopes[requirement_ids[index]] = set(scope_ids)
+
+    for index, case in enumerate(test_case_records):
+        scope_id = case.get("sub_requirement_id")
+        if scope_id is None:
+            continue
+        requirement_id = case.get("requirement_id")
+        allowed_scopes = declared_scopes.get(requirement_id, set())
+        if scope_id not in allowed_scopes:
+            raise ValueError(
+                f"test_cases[{index}].sub_requirement_id must match a declared "
+                "scope for its requirement.",
+            )
     warnings: list[str] = [
         (
             f"Test case {case['test_id']} references unknown requirement_id "
@@ -317,6 +415,45 @@ def run_pipeline(
     raw: dict[str, Any] = {}
     summaries: dict[str, dict[str, Any]] = {}
     errors: list[str] = []
+    try:
+        source_text = source_path.read_text(encoding="utf-8")
+        mapping_result = map_requirements_to_code(
+            source_text,
+            [
+                AtomicRequirement(
+                    id=_required_text(
+                        requirement,
+                        "requirement_id",
+                        f"requirements[{index}]",
+                    ),
+                    text=str(requirement.get("description") or ""),
+                )
+                for index, requirement in enumerate(requirement_records)
+            ],
+        )
+        mapping_status = "COMPLETED" if mapping_result["parsed"] else "FAILED"
+        if not mapping_result["parsed"]:
+            errors.append(
+                f"mapping: {mapping_result.get('error') or 'Source parsing failed.'}",
+            )
+    except (OSError, UnicodeError, ValueError, TypeError, RecursionError) as exc:
+        mapping_result = {
+            "parsed": False,
+            "error": f"{type(exc).__name__}: {exc}",
+            "locations": [],
+            "mappings": [],
+            "unmapped_requirement_ids": requirement_ids,
+        }
+        mapping_status = "FAILED"
+        errors.append(f"mapping: {mapping_result['error']}")
+    raw["mapping"] = mapping_result
+    summaries["mapping"] = {
+        "status": mapping_status,
+        "mapping_count": len(mapping_result["mappings"]),
+        "unmapped_requirement_count": len(mapping_result["unmapped_requirement_ids"]),
+        "location_count": len(mapping_result["locations"]),
+    }
+
     if not source_path.is_file():
         errors.append(
             f"Source file is missing or is not a regular file: {source_path}",
@@ -379,7 +516,12 @@ def run_pipeline(
         "run_id": run_id,
         "run_datetime": run_datetime,
         "source_file": str(source_path),
+        "original_requirements": config.get("original_requirements"),
+        "analysis_status": "COMPLETED_WITH_ERRORS" if errors else "COMPLETED",
         "analyzer_statuses": summaries,
+        "requirement_mappings": mapping_result,
+        "errors": errors,
+        "warnings": warnings,
     }
     json_report_path: str | None = None
     html_report_path: str | None = None
@@ -419,6 +561,7 @@ def run_pipeline(
         "run_id": run_id,
         "analyzer_summaries": summaries,
         "raw_analyzer_results": raw_output,
+        "requirement_mappings": mapping_result,
         "normalized_evidence": normalized,
         "requirement_assessments": assessments,
         "json_report_path": json_report_path,

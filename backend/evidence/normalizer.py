@@ -91,6 +91,7 @@ def _normalize_record(
 
     original = dict(record)
     explicit_requirement_id = _optional_text(record.get("requirement_id"))
+    explicit_sub_requirement_id = _optional_text(record.get("sub_requirement_id"))
     relationship = "INSUFFICIENT"
 
     if functional:
@@ -156,6 +157,7 @@ def _normalize_record(
     evidence: dict[str, Any] = {
         "evidence_id": "",
         "requirement_id": explicit_requirement_id,
+        "sub_requirement_id": explicit_sub_requirement_id,
         "evidence_type": evidence_type,
         "source_tool": source_tool,
         "finding": finding,

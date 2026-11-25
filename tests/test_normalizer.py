@@ -19,6 +19,7 @@ class EvidenceNormalizerTests(unittest.TestCase):
                     "actual_output": [1],
                     "source_file": "orders.py",
                     "run_id": "run-1",
+                    "sub_requirement_id": "descending",
                 },
                 {
                     "test_id": "TEST-2",
@@ -32,6 +33,7 @@ class EvidenceNormalizerTests(unittest.TestCase):
         self.assertEqual(result[0]["evidence_type"], "FUNCTIONAL")
         self.assertEqual(result[0]["relationship"], "SUPPORTS")
         self.assertEqual(result[0]["requirement_id"], "REQ-1")
+        self.assertEqual(result[0]["sub_requirement_id"], "descending")
         self.assertEqual(result[0]["source_tool"], "TrustCode test runner")
         self.assertIsNone(result[1]["requirement_id"])
         self.assertEqual(result[1]["relationship"], "INSUFFICIENT")

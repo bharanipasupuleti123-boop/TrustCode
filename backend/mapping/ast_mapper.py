@@ -28,7 +28,9 @@ from ..requirements.models import (
 )
 
 #: Identifier-name splitter used to decompound ``snake_case``/``camelCase``.
-_IDENTIFIER_SUBWORD_RE = re.compile(r"[a-z0-9]+", re.IGNORECASE)
+_IDENTIFIER_SUBWORD_RE = re.compile(
+    r"[A-Z]+(?=[A-Z][a-z]|\b)|[A-Z]?[a-z]+|[0-9]+",
+)
 
 
 def split_identifier(name: str) -> Set[str]:
@@ -125,6 +127,7 @@ def map_requirements_to_code(
     A requirement is considered uncovered when none of its significant keywords
     appear in any collected code identifier.
     """
+    requirements = list(requirements)
     parsed, error, locations = extract_code_locations(source)
     result: Dict = {
         "parsed": parsed,

@@ -19,6 +19,8 @@ from typing import Dict, Iterable, List, Optional
 from ..requirements.extractor import extract_keywords
 from ..requirements.models import AtomicRequirement
 
+__test__ = False
+
 
 @dataclass
 class TestCase:

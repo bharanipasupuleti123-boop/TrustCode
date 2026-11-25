@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from backend.requirements.extractor import extract_requirements
 from backend.verification.pipeline import run_pipeline
 
 
@@ -72,6 +74,8 @@ class VerificationPipelineTests(unittest.TestCase):
         self.assertEqual(result["run_id"], "RUN-1")
         self.assertEqual(result["analyzer_summaries"]["functional"]["status"], "COMPLETED")
         self.assertEqual(result["analyzer_summaries"]["static"]["status"], "COMPLETED")
+        self.assertEqual(result["analyzer_summaries"]["mapping"]["status"], "COMPLETED")
+        self.assertTrue(result["requirement_mappings"]["mappings"])
         self.assertEqual(result["analyzer_summaries"]["security"]["finding_status"], "NO_FINDINGS")
         self.assertEqual(
             result["raw_analyzer_results"]["functional"][0]["status"],
@@ -88,7 +92,84 @@ class VerificationPipelineTests(unittest.TestCase):
         self.assertEqual(report["run_id"], "RUN-1")
         self.assertEqual(report["project_id"], "pipeline-test")
         self.assertEqual(report["requirements"][0]["status"], "SATISFIED")
+        self.assertTrue(report["requirement_mappings"]["mappings"])
         self.assertEqual(result["errors"], [])
+
+    def test_pipeline_reports_disabled_test_execution_without_fabricating_evidence(self) -> None:
+        with patch.dict(os.environ):
+            os.environ.pop("TRUSTCODE_ALLOW_UNSANDBOXED_EXECUTION", None)
+            with patch(
+                "backend.verification.pipeline.security_analyzer.analyze_source",
+                side_effect=self.no_findings_security,
+            ):
+                result = run_pipeline(
+                    self.source,
+                    self.requirements,
+                    self.test_cases,
+                    "RUN-TESTS-DISABLED",
+                    self.config,
+                )
+
+        test_result = result["raw_analyzer_results"]["functional"][0]
+        self.assertEqual(test_result["status"], "NOT_RUN")
+        self.assertIn("no OS-level sandbox is configured", test_result["error_message"])
+        self.assertEqual(
+            result["analyzer_summaries"]["functional"]["not_run_count"],
+            1,
+        )
+        self.assertEqual(result["requirement_assessments"][0]["status"], "UNKNOWN")
+        self.assertTrue(any("was not run" in error for error in result["errors"]))
+
+    def test_extracted_requirements_flow_through_pipeline_and_reports(self) -> None:
+        extracted = extract_requirements(
+            "Sort values in descending order."
+        )
+        test_cases = [
+            {
+                "test_id": "TEST-EXTRACTED",
+                "requirement_id": extracted[0].id,
+                "function": "sort_orders",
+                "args": [[2, 5, 1]],
+                "expected": [5, 2, 1],
+            }
+        ]
+        with patch(
+            "backend.verification.pipeline.security_analyzer.analyze_source",
+            side_effect=self.no_findings_security,
+        ):
+            result = run_pipeline(
+                self.source,
+                extracted,
+                test_cases,
+                "RUN-EXTRACTED",
+                self.config,
+            )
+            serialized_result = run_pipeline(
+                self.source,
+                [extracted[0].to_dict()],
+                test_cases,
+                "RUN-SERIALIZED-EXTRACTED",
+                self.config,
+            )
+
+        self.assertEqual(result["requirement_assessments"][0]["status"], "SATISFIED")
+        report = json.loads(
+            Path(result["json_report_path"]).read_text(encoding="utf-8")
+        )
+        self.assertEqual(
+            report["requirements"][0]["requirement_id"],
+            extracted[0].id,
+        )
+        self.assertEqual(
+            report["requirements"][0]["description"],
+            extracted[0].text,
+        )
+        self.assertTrue(Path(result["html_report_path"]).is_file())
+        self.assertEqual(result["errors"], [])
+        self.assertEqual(
+            serialized_result["requirement_assessments"][0]["status"],
+            "SATISFIED",
+        )
 
     def test_security_failure_is_preserved_without_erasing_other_evidence(self) -> None:
         security_error = {

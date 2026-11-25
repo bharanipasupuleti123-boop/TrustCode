@@ -6,7 +6,11 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from backend.mapping.ast_mapper import extract_code_locations, map_requirements_to_code
+from backend.mapping.ast_mapper import (
+    extract_code_locations,
+    map_requirements_to_code,
+    split_identifier,
+)
 from backend.mapping.test_mapper import load_test_cases, map_tests_to_requirements
 from backend.requirements.extractor import extract_requirements
 
@@ -112,6 +116,20 @@ class TestAstMapperMapping:
         result = map_requirements_to_code(SAMPLE_SOURCE, [])
         assert result["mappings"] == []
         assert result["unmapped_requirement_ids"] == []
+
+    def test_requirements_can_be_supplied_as_a_generator(self):
+        requirements = extract_requirements("Calculate the total price.")
+        result = map_requirements_to_code(
+            SAMPLE_SOURCE,
+            (requirement for requirement in requirements),
+        )
+
+        assert result["mappings"][0]["requirement_id"] == requirements[0].id
+
+    def test_identifier_splitter_handles_camel_case(self):
+        assert split_identifier("finalCheckout") == {"final", "checkout"}
+
+
 class TestTestMapperLoading:
     def test_load_bare_list(self):
         cases = load_test_cases(

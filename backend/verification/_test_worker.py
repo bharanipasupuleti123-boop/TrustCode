@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import math
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -13,10 +15,55 @@ def _write_result(path: Path, result: dict[str, Any]) -> None:
     path.write_text(json.dumps(result, allow_nan=False), encoding="utf-8")
 
 
+def _apply_resource_limits(timeout: float) -> None:
+    """Apply irreversible per-process limits on POSIX before importing code."""
+    if os.name == "nt":
+        return
+
+    import resource
+
+    limits = (
+        ("RLIMIT_CPU", max(1, math.ceil(timeout) + 1)),
+        ("RLIMIT_AS", 512 * 1024 * 1024),
+        ("RLIMIT_FSIZE", 32 * 1024 * 1024),
+        ("RLIMIT_NOFILE", 64),
+        ("RLIMIT_CORE", 0),
+    )
+    for name, requested_limit in limits:
+        resource_id = getattr(resource, name, None)
+        if resource_id is None:
+            continue
+        _, hard_limit = resource.getrlimit(resource_id)
+        limit = (
+            requested_limit
+            if hard_limit == resource.RLIM_INFINITY
+            else min(requested_limit, hard_limit)
+        )
+        resource.setrlimit(resource_id, (limit, limit))
+
+
 def main() -> int:
     source_file = Path(sys.argv[1])
     function_name = sys.argv[2]
     result_file = Path(sys.argv[3])
+
+    try:
+        timeout = float(sys.argv[4])
+        if not math.isfinite(timeout) or timeout <= 0:
+            raise ValueError("Worker timeout must be a positive finite number.")
+        _apply_resource_limits(timeout)
+    except (ImportError, OSError, ValueError) as exc:
+        _write_result(
+            result_file,
+            {
+                "outcome": "security_setup_error",
+                "error_message": (
+                    "Could not apply worker resource limits: "
+                    f"{type(exc).__name__}: {exc}"
+                ),
+            },
+        )
+        return 0
 
     try:
         args = json.load(sys.stdin)["args"]

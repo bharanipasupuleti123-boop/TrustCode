@@ -1,17 +1,17 @@
 """Run structured tests against submitted Python source in disposable workers.
 
-The worker process keeps submitted code out of the application process, runs
-from a temporary directory, and is terminated after ``timeout`` seconds.
-This is process isolation, not a security sandbox: submitted code may still
-access host resources, spawn descendants, or exploit the operating system.
-Production deployments should provide a worker/isolation adapter backed by
-OS-level restrictions or a container runtime.
+Workers are separate processes with bounded resources, sanitized environments,
+timeouts, and descendant cleanup. These controls are not a security sandbox:
+the worker still runs as the service account and may access its files and
+network unless the host supplies stronger OS isolation.
 """
 
 from __future__ import annotations
 
 import json
 import math
+import os
+import signal
 import shutil
 import subprocess
 import sys
@@ -25,6 +25,31 @@ from typing import Any
 
 
 _VALID_STATUSES = {"PASSED", "FAILED", "ERROR", "TIMEOUT", "NOT_RUN"}
+_UNSANDBOXED_EXECUTION_ENV = "TRUSTCODE_ALLOW_UNSANDBOXED_EXECUTION"
+_WINDOWS_CREATE_SUSPENDED = 0x00000004
+_WORKER_MEMORY_LIMIT_BYTES = 512 * 1024 * 1024
+__test__ = False
+
+
+def _worker_environment(work_dir: Path) -> dict[str, str]:
+    """Pass only runtime essentials, never the API's inherited secrets."""
+    if os.name == "nt":
+        system_root = os.environ.get("SystemRoot", r"C:\Windows")
+        system_directory = str(Path(system_root) / "System32")
+        return {
+            "SystemRoot": system_root,
+            "WINDIR": system_root,
+            "PATH": system_directory,
+            "TEMP": str(work_dir),
+            "TMP": str(work_dir),
+        }
+    return {
+        "PATH": os.defpath,
+        "HOME": str(work_dir),
+        "TMPDIR": str(work_dir),
+        "TMP": str(work_dir),
+        "TEMP": str(work_dir),
+    }
 
 
 @dataclass(frozen=True)
@@ -41,6 +66,8 @@ class TestResult:
     source_file: str
     run_id: str
     expected_behavior_valid: bool | None
+    function: str | None = None
+    sub_requirement_id: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Return the result as a plain Python dictionary."""
@@ -59,6 +86,8 @@ def _result(
     error_message: str | None = None,
     duration: float = 0.0,
     expected_behavior_valid: bool | None = None,
+    function: str | None = None,
+    sub_requirement_id: str | None = None,
 ) -> dict[str, Any]:
     if status not in _VALID_STATUSES:
         raise ValueError(f"Unsupported test status: {status}")
@@ -73,7 +102,303 @@ def _result(
         source_file=source_file,
         run_id=run_id,
         expected_behavior_valid=expected_behavior_valid,
+        function=function,
+        sub_requirement_id=sub_requirement_id,
     ).to_dict()
+
+
+class _WindowsProcessJob:
+    """Contain a worker and its descendants in a kill-on-close Windows job."""
+
+    def __init__(self, process_id: int, timeout: float) -> None:
+        import ctypes
+        from ctypes import wintypes
+
+        class BasicLimitInformation(ctypes.Structure):
+            _fields_ = [
+                ("PerProcessUserTimeLimit", ctypes.c_longlong),
+                ("PerJobUserTimeLimit", ctypes.c_longlong),
+                ("LimitFlags", wintypes.DWORD),
+                ("MinimumWorkingSetSize", ctypes.c_size_t),
+                ("MaximumWorkingSetSize", ctypes.c_size_t),
+                ("ActiveProcessLimit", wintypes.DWORD),
+                ("Affinity", ctypes.c_size_t),
+                ("PriorityClass", wintypes.DWORD),
+                ("SchedulingClass", wintypes.DWORD),
+            ]
+
+        class IoCounters(ctypes.Structure):
+            _fields_ = [
+                ("ReadOperationCount", ctypes.c_ulonglong),
+                ("WriteOperationCount", ctypes.c_ulonglong),
+                ("OtherOperationCount", ctypes.c_ulonglong),
+                ("ReadTransferCount", ctypes.c_ulonglong),
+                ("WriteTransferCount", ctypes.c_ulonglong),
+                ("OtherTransferCount", ctypes.c_ulonglong),
+            ]
+
+        class ExtendedLimitInformation(ctypes.Structure):
+            _fields_ = [
+                ("BasicLimitInformation", BasicLimitInformation),
+                ("IoInfo", IoCounters),
+                ("ProcessMemoryLimit", ctypes.c_size_t),
+                ("JobMemoryLimit", ctypes.c_size_t),
+                ("PeakProcessMemoryUsed", ctypes.c_size_t),
+                ("PeakJobMemoryUsed", ctypes.c_size_t),
+            ]
+
+        class BasicAccountingInformation(ctypes.Structure):
+            _fields_ = [
+                ("TotalUserTime", ctypes.c_longlong),
+                ("TotalKernelTime", ctypes.c_longlong),
+                ("ThisPeriodTotalUserTime", ctypes.c_longlong),
+                ("ThisPeriodTotalKernelTime", ctypes.c_longlong),
+                ("TotalPageFaultCount", wintypes.DWORD),
+                ("TotalProcesses", wintypes.DWORD),
+                ("ActiveProcesses", wintypes.DWORD),
+                ("TotalTerminatedProcesses", wintypes.DWORD),
+            ]
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
+        kernel32.CreateJobObjectW.restype = wintypes.HANDLE
+        kernel32.SetInformationJobObject.argtypes = [
+            wintypes.HANDLE,
+            ctypes.c_int,
+            ctypes.c_void_p,
+            wintypes.DWORD,
+        ]
+        kernel32.SetInformationJobObject.restype = wintypes.BOOL
+        kernel32.OpenProcess.argtypes = [
+            wintypes.DWORD,
+            wintypes.BOOL,
+            wintypes.DWORD,
+        ]
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.AssignProcessToJobObject.argtypes = [
+            wintypes.HANDLE,
+            wintypes.HANDLE,
+        ]
+        kernel32.AssignProcessToJobObject.restype = wintypes.BOOL
+        kernel32.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
+        kernel32.TerminateJobObject.restype = wintypes.BOOL
+        kernel32.QueryInformationJobObject.argtypes = [
+            wintypes.HANDLE,
+            ctypes.c_int,
+            ctypes.c_void_p,
+            wintypes.DWORD,
+            ctypes.POINTER(wintypes.DWORD),
+        ]
+        kernel32.QueryInformationJobObject.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+
+        job = kernel32.CreateJobObjectW(None, None)
+        if not job:
+            raise ctypes.WinError(ctypes.get_last_error())
+
+        limits = ExtendedLimitInformation()
+        limits.BasicLimitInformation.LimitFlags = (
+            0x00000002  # JOB_OBJECT_LIMIT_PROCESS_TIME
+            | 0x00000008  # JOB_OBJECT_LIMIT_ACTIVE_PROCESS
+            | 0x00000100  # JOB_OBJECT_LIMIT_PROCESS_MEMORY
+            | 0x00000200  # JOB_OBJECT_LIMIT_JOB_MEMORY
+            | 0x00002000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        )
+        limits.BasicLimitInformation.PerProcessUserTimeLimit = (
+            (math.ceil(timeout) + 1) * 10_000_000
+        )
+        limits.BasicLimitInformation.ActiveProcessLimit = 1
+        limits.ProcessMemoryLimit = _WORKER_MEMORY_LIMIT_BYTES
+        limits.JobMemoryLimit = _WORKER_MEMORY_LIMIT_BYTES
+        if not kernel32.SetInformationJobObject(
+            job,
+            9,  # JobObjectExtendedLimitInformation
+            ctypes.byref(limits),
+            ctypes.sizeof(limits),
+        ):
+            error = OSError(
+                "SetInformationJobObject failed: "
+                f"{ctypes.WinError(ctypes.get_last_error())}",
+            )
+            kernel32.CloseHandle(job)
+            raise error
+
+        process_handle = kernel32.OpenProcess(
+            0x0100 | 0x0001,  # PROCESS_SET_QUOTA | PROCESS_TERMINATE
+            False,
+            process_id,
+        )
+        if not process_handle:
+            error = OSError(
+                f"OpenProcess failed: {ctypes.WinError(ctypes.get_last_error())}",
+            )
+            kernel32.CloseHandle(job)
+            raise error
+        try:
+            if not kernel32.AssignProcessToJobObject(job, process_handle):
+                raise OSError(
+                    "AssignProcessToJobObject failed: "
+                    f"{ctypes.WinError(ctypes.get_last_error())}",
+                )
+        except Exception:
+            kernel32.CloseHandle(job)
+            raise
+        finally:
+            kernel32.CloseHandle(process_handle)
+
+        self._ctypes = ctypes
+        self._kernel32 = kernel32
+        self._handle = job
+        self._accounting_type = BasicAccountingInformation
+
+    def close(self) -> str | None:
+        """Close the job, terminating any process still assigned to it."""
+        handle = self._handle
+        self._handle = None
+        if not handle:
+            return None
+
+        errors: list[str] = []
+        if not self._kernel32.TerminateJobObject(handle, 1):
+            errors.append(
+                "Could not terminate the worker process job: "
+                f"{self._ctypes.WinError(self._ctypes.get_last_error())}",
+            )
+        else:
+            deadline = time.monotonic() + 5
+            inactive_since: float | None = None
+            while True:
+                accounting = self._accounting_type()
+                returned_length = self._ctypes.c_ulong()
+                if not self._kernel32.QueryInformationJobObject(
+                    handle,
+                    1,  # JobObjectBasicAccountingInformation
+                    self._ctypes.byref(accounting),
+                    self._ctypes.sizeof(accounting),
+                    self._ctypes.byref(returned_length),
+                ):
+                    errors.append(
+                        "Could not query worker process-job status: "
+                        f"{self._ctypes.WinError(self._ctypes.get_last_error())}",
+                    )
+                    break
+                if accounting.ActiveProcesses == 0:
+                    if inactive_since is None:
+                        inactive_since = time.monotonic()
+                    elif time.monotonic() - inactive_since >= 0.1:
+                        break
+                else:
+                    inactive_since = None
+                if time.monotonic() >= deadline:
+                    errors.append(
+                        "Worker descendants did not exit within 5 seconds.",
+                    )
+                    break
+                time.sleep(0.01)
+
+        if not self._kernel32.CloseHandle(handle):
+            errors.append(
+                "Could not close the worker process job: "
+                f"{self._ctypes.WinError(self._ctypes.get_last_error())}",
+            )
+        return "; ".join(errors) if errors else None
+
+    def resume(self, process_id: int) -> None:
+        """Resume a worker only after it has joined this containment job."""
+        ntdll = self._ctypes.WinDLL("ntdll", use_last_error=True)
+        resume_process = ntdll.NtResumeProcess
+        resume_process.argtypes = [self._ctypes.c_void_p]
+        resume_process.restype = self._ctypes.c_long
+        process_handle = self._kernel32.OpenProcess(
+            0x0800,  # PROCESS_SUSPEND_RESUME
+            False,
+            process_id,
+        )
+        if not process_handle:
+            raise self._ctypes.WinError(self._ctypes.get_last_error())
+        try:
+            status = resume_process(process_handle)
+            if status != 0:
+                raise OSError(
+                    f"NtResumeProcess failed with NTSTATUS 0x{status & 0xFFFFFFFF:08X}.",
+                )
+        finally:
+            self._kernel32.CloseHandle(process_handle)
+
+
+def _terminate_process_tree(
+    process: subprocess.Popen[bytes],
+    windows_job: _WindowsProcessJob | None,
+) -> list[str]:
+    """Terminate the worker's process group and reap its main process."""
+    errors: list[str] = []
+    if os.name == "nt":
+        if windows_job is not None:
+            error = windows_job.close()
+            if error is not None:
+                errors.append(error)
+        elif process.poll() is None:
+            try:
+                result = subprocess.run(
+                    ["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                    capture_output=True,
+                    text=True,
+                    timeout=5,
+                    check=False,
+                )
+                if result.returncode != 0 and process.poll() is None:
+                    detail = result.stderr.strip() or result.stdout.strip()
+                    errors.append(
+                        "Could not terminate the worker process tree with taskkill"
+                        + (f": {detail}" if detail else "."),
+                    )
+            except (OSError, subprocess.SubprocessError) as exc:
+                errors.append(
+                    f"Could not terminate the worker process tree: "
+                    f"{type(exc).__name__}: {exc}",
+                )
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        except OSError as exc:
+            errors.append(
+                f"Could not terminate the worker process group: "
+                f"{type(exc).__name__}: {exc}",
+            )
+
+    if process.poll() is None:
+        try:
+            process.kill()
+        except OSError as exc:
+            errors.append(f"Could not terminate the worker process: {exc}")
+
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        errors.append("The worker process did not exit after termination.")
+    except OSError as exc:
+        errors.append(f"Could not reap the worker process: {exc}")
+    if os.name != "nt":
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                os.killpg(process.pid, 0)
+            except ProcessLookupError:
+                break
+            except OSError as exc:
+                errors.append(
+                    f"Could not verify worker process-group cleanup: "
+                    f"{type(exc).__name__}: {exc}",
+                )
+                break
+            if time.monotonic() >= deadline:
+                errors.append("Worker descendants remained after termination.")
+                break
+            time.sleep(0.01)
+    return errors
 
 
 def _validate_case(case: Any) -> tuple[dict[str, Any] | None, str | None]:
@@ -105,6 +430,13 @@ def _validate_case(case: Any) -> tuple[dict[str, Any] | None, str | None]:
         bool,
     ):
         return None, "expected_behavior_valid must be a boolean when supplied."
+    sub_requirement_id = case.get("sub_requirement_id")
+    if sub_requirement_id is not None and (
+        not isinstance(sub_requirement_id, str) or not sub_requirement_id.strip()
+    ):
+        return None, "sub_requirement_id must be a non-empty string when supplied."
+    if sub_requirement_id is not None and not requirement_id:
+        return None, "sub_requirement_id requires a requirement_id."
 
     try:
         encoded = json.dumps(
@@ -121,6 +453,7 @@ def _validate_case(case: Any) -> tuple[dict[str, Any] | None, str | None]:
         "args_json": encoded,
         "expected": case["expected"],
         "expected_behavior_valid": expected_behavior_valid,
+        "sub_requirement_id": sub_requirement_id,
     }, None
 
 
@@ -137,11 +470,21 @@ def _run_worker(
 
     try:
         with tempfile.TemporaryDirectory(prefix="trustcode-test-") as work_dir:
-            isolated_source = Path(work_dir) / source_file.name
+            isolated_source = Path(work_dir) / "submission.py"
             result_file = Path(work_dir) / "worker-result.json"
             shutil.copyfile(source_file, isolated_source)
 
+            process: subprocess.Popen[bytes] | None = None
+            windows_job: _WindowsProcessJob | None = None
             try:
+                popen_options: dict[str, Any] = {}
+                if os.name == "nt":
+                    popen_options["creationflags"] = (
+                        subprocess.CREATE_NEW_PROCESS_GROUP
+                        | _WINDOWS_CREATE_SUSPENDED
+                    )
+                else:
+                    popen_options["start_new_session"] = True
                 process = subprocess.Popen(
                     [
                         sys.executable,
@@ -150,14 +493,40 @@ def _run_worker(
                         str(isolated_source),
                         function,
                         str(result_file),
+                        str(timeout),
                     ],
                     cwd=work_dir,
                     stdin=subprocess.PIPE,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
+                    env=_worker_environment(Path(work_dir)),
+                    **popen_options,
                 )
             except OSError as exc:
-                return "ERROR", None, f"Could not start worker: {exc}", 0.0
+                return (
+                    "ERROR",
+                    None,
+                    f"Could not start verification worker: {type(exc).__name__}: {exc}",
+                    0.0,
+                )
+
+            if os.name == "nt":
+                try:
+                    windows_job = _WindowsProcessJob(process.pid, timeout)
+                    windows_job.resume(process.pid)
+                except (OSError, AttributeError) as exc:
+                    if windows_job is not None:
+                        windows_job.close()
+                        windows_job = None
+                    process.kill()
+                    process.communicate()
+                    return (
+                        "ERROR",
+                        None,
+                        "Could not establish Windows worker-process containment; "
+                        f"submitted code was not executed: {type(exc).__name__}: {exc}",
+                        time.monotonic() - started_at,
+                    )
 
             try:
                 process.communicate(
@@ -166,20 +535,55 @@ def _run_worker(
                 )
             except subprocess.TimeoutExpired:
                 timed_out = True
-                process.kill()
-                process.communicate()
+                cleanup_errors = _terminate_process_tree(process, windows_job)
+                windows_job = None
+                try:
+                    process.communicate()
+                except (OSError, subprocess.SubprocessError) as exc:
+                    cleanup_errors.append(
+                        f"Could not finish worker communication: "
+                        f"{type(exc).__name__}: {exc}",
+                    )
+                message = f"Execution exceeded the {timeout:g} second timeout."
+                if cleanup_errors:
+                    message += " Process cleanup issues: " + "; ".join(cleanup_errors)
                 return (
                     "TIMEOUT",
                     None,
-                    f"Execution exceeded the {timeout:g} second timeout.",
+                    message,
                     time.monotonic() - started_at,
                 )
-            except OSError as exc:
-                process.wait()
+            except (OSError, subprocess.SubprocessError) as exc:
+                cleanup_errors = _terminate_process_tree(process, windows_job)
+                windows_job = None
+                try:
+                    process.communicate()
+                except (OSError, subprocess.SubprocessError) as cleanup_exc:
+                    cleanup_errors.append(
+                        f"Could not finish worker communication: "
+                        f"{type(cleanup_exc).__name__}: {cleanup_exc}",
+                    )
+                message = (
+                    f"Could not communicate with verification worker: "
+                    f"{type(exc).__name__}: {exc}"
+                )
+                if cleanup_errors:
+                    message += " Process cleanup issues: " + "; ".join(cleanup_errors)
                 return (
                     "ERROR",
                     None,
-                    f"Could not communicate with worker: {exc}",
+                    message,
+                    time.monotonic() - started_at,
+                )
+
+            cleanup_errors = _terminate_process_tree(process, windows_job)
+            windows_job = None
+            if cleanup_errors:
+                return (
+                    "ERROR",
+                    None,
+                    "Could not clean up verification worker processes: "
+                    + "; ".join(cleanup_errors),
                     time.monotonic() - started_at,
                 )
 
@@ -188,7 +592,8 @@ def _run_worker(
                 return (
                     "ERROR",
                     None,
-                    f"Worker exited without a result (exit code {process.returncode}).",
+                    "Verification worker exited without a result "
+                    f"(exit code {process.returncode}).",
                     duration,
                 )
 
@@ -198,7 +603,8 @@ def _run_worker(
                 return (
                     "ERROR",
                     None,
-                    f"Could not read worker result: {exc}",
+                    f"Could not read verification worker result: "
+                    f"{type(exc).__name__}: {exc}",
                     duration,
                 )
 
@@ -230,11 +636,17 @@ def _run_worker(
             return (
                 "TIMEOUT",
                 None,
-                "Execution exceeded its timeout; temporary workspace cleanup "
-                f"was incomplete: {exc}",
+                f"Execution exceeded the {timeout:g} second timeout; temporary "
+                f"workspace cleanup was incomplete: {type(exc).__name__}: {exc}",
                 time.monotonic() - started_at,
             )
-        return "ERROR", None, f"Could not prepare worker directory: {exc}", 0.0
+        return (
+            "ERROR",
+            None,
+            "Could not prepare or clean up verification worker directory: "
+            f"{type(exc).__name__}: {exc}",
+            time.monotonic() - started_at,
+        )
 
 
 def run_tests(
@@ -283,6 +695,14 @@ def run_tests(
         if not isinstance(requirement_id, str) or not requirement_id.strip():
             requirement_id = None
         expected = case.get("expected") if isinstance(case, Mapping) else None
+        function = case.get("function") if isinstance(case, Mapping) else None
+        if not isinstance(function, str) or not function.strip():
+            function = None
+        sub_requirement_id = (
+            case.get("sub_requirement_id") if isinstance(case, Mapping) else None
+        )
+        if not isinstance(sub_requirement_id, str) or not sub_requirement_id.strip():
+            sub_requirement_id = None
 
         if validation_error is not None:
             results.append(
@@ -300,6 +720,8 @@ def run_tests(
                         and isinstance(case.get("expected_behavior_valid"), bool)
                         else None
                     ),
+                    function=function,
+                    sub_requirement_id=sub_requirement_id,
                 )
             )
             continue
@@ -315,6 +737,30 @@ def run_tests(
                     source_file=source_display,
                     run_id=run_id,
                     expected_behavior_valid=valid_case["expected_behavior_valid"],
+                    function=valid_case["function"],
+                    sub_requirement_id=valid_case["sub_requirement_id"],
+                )
+            )
+            continue
+
+        if os.environ.get(_UNSANDBOXED_EXECUTION_ENV) != "1":
+            results.append(
+                _result(
+                    test_id=valid_case["test_id"],
+                    requirement_id=valid_case["requirement_id"],
+                    status="NOT_RUN",
+                    expected_output=valid_case["expected"],
+                    error_message=(
+                        "Execution disabled because no OS-level sandbox is "
+                        "configured. Set TRUSTCODE_ALLOW_UNSANDBOXED_EXECUTION=1 "
+                        "only for trusted local demo code; this does not sandbox "
+                        "submitted code."
+                    ),
+                    source_file=source_display,
+                    run_id=run_id,
+                    expected_behavior_valid=valid_case["expected_behavior_valid"],
+                    function=valid_case["function"],
+                    sub_requirement_id=valid_case["sub_requirement_id"],
                 )
             )
             continue
@@ -339,6 +785,8 @@ def run_tests(
                 run_id=run_id,
                 duration=duration,
                 expected_behavior_valid=valid_case["expected_behavior_valid"],
+                function=valid_case["function"],
+                sub_requirement_id=valid_case["sub_requirement_id"],
             )
         )
 

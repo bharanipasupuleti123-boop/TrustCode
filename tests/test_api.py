@@ -1,0 +1,385 @@
+"""HTTP API tests exercising the existing verification pipeline."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from unittest.mock import Mock
+
+from fastapi.testclient import TestClient
+import pytest
+
+from backend.api import app as api_module
+from backend.api.app import app
+
+
+def _client(
+    remote_ip: str = "127.0.0.1",
+    *,
+    raise_server_exceptions: bool = True,
+) -> TestClient:
+    return TestClient(
+        app,
+        raise_server_exceptions=raise_server_exceptions,
+        client=(remote_ip, 50000),
+    )
+
+
+def _request_body() -> dict[str, object]:
+    return {
+        "project_name": "api-test",
+        "requirements": "Sort values in descending order.",
+        "source_code": (
+            "def sort_values(values):\n"
+            "    return sorted(values, reverse=True)\n"
+        ),
+        "test_cases": [
+            {
+                "test_id": "TEST-SORT",
+                "requirement_id": "REQ-001",
+                "function": "sort_values",
+                "args": [[2, 5, 1]],
+                "expected": [5, 2, 1],
+            }
+        ],
+    }
+
+
+def test_health_endpoint_and_openapi_are_available() -> None:
+    client = _client()
+
+    health = client.get("/api/health")
+    openapi = client.get("/openapi.json")
+
+    assert health.status_code == 200
+    assert health.json()["status"] == "healthy"
+    assert health.json()["pipeline"] == "available"
+    assert health.json()["code_execution"]["enabled"] is True
+    assert health.json()["code_execution"]["isolation"] == "unsandboxed-local-opt-in"
+    assert "security_analyzer" in health.json()
+    assert openapi.status_code == 200
+    assert "/api/analyze" in openapi.json()["paths"]
+    assert "/api/verify" in openapi.json()["paths"]
+
+
+def test_health_reports_execution_disabled_without_opt_in(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("TRUSTCODE_ALLOW_UNSANDBOXED_EXECUTION", raising=False)
+
+    response = _client().get("/api/health")
+
+    assert response.status_code == 200
+    assert response.json()["code_execution"] == {
+        "enabled": False,
+        "isolation": "disabled-no-os-sandbox",
+    }
+
+
+def test_non_loopback_clients_cannot_call_api_even_with_unsandboxed_opt_in(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    unexpected_execution = Mock(
+        side_effect=AssertionError("verification must not run for non-loopback clients"),
+    )
+    monkeypatch.setenv("TRUSTCODE_ALLOW_UNSANDBOXED_EXECUTION", "1")
+    monkeypatch.setattr(api_module, "_run_verification", unexpected_execution)
+
+    response = _client("203.0.113.10").post("/api/analyze", json=_request_body())
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "local_api_only"
+    unexpected_execution.assert_not_called()
+
+
+def test_non_loopback_clients_cannot_read_reports() -> None:
+    response = _client("203.0.113.10").get(f"/api/reports/{'a' * 32}")
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "local_api_only"
+
+
+def test_verify_runs_pipeline_and_all_report_analysis_endpoints(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(api_module, "_REPORT_ROOT", tmp_path)
+    client = _client()
+
+    verification = client.post("/api/analyze", json=_request_body())
+
+    assert verification.status_code == 200
+    result = verification.json()
+    assert result["status"] == "completed"
+    assert result["analysis_id"] == result["report_id"]
+    assert result["analyzer_summaries"]["functional"]["status"] == "COMPLETED"
+    assert result["raw_analyzer_results"]["functional"][0]["status"] == "PASSED"
+    assert result["raw_analyzer_results"]["functional"][0]["function"] == "sort_values"
+    assert result["requirement_assessments"][0]["requirement_id"] == "REQ-001"
+    assert result["requirement_assessments"][0]["status"] == "SATISFIED"
+    assert result["analyzer_summaries"]["mapping"]["status"] == "COMPLETED"
+    assert result["requirement_mappings"]["mappings"][0]["requirement_id"] == "REQ-001"
+    assert result["raw_analyzer_results"]["functional"][0]["source_file"] == "submission.py"
+
+    report_id = result["report_id"]
+    assert client.get(f"/api/analysis/{report_id}").json()["analysis_id"] == report_id
+
+    report = client.get(f"/api/reports/{report_id}")
+    json_download = client.get(f"/api/reports/{report_id}/json")
+    html_report = client.get(f"/api/reports/{report_id}/html")
+
+    assert report.status_code == 200
+    assert report.json()["requirements"][0]["status"] == "SATISFIED"
+    assert report.json()["requirement_mappings"]["mappings"][0]["requirement_id"] == "REQ-001"
+    assert report.json()["run_metadata"]["source_file"] == "submission.py"
+    assert json_download.status_code == 200
+    assert json.loads(json_download.text)["run_id"] == report_id
+    assert "attachment" in json_download.headers["content-disposition"]
+    assert html_report.status_code == 200
+    assert "TrustCode Verification Report" in html_report.text
+    assert "Requirement-to-code mapping" in html_report.text
+    assert str(tmp_path).replace("\\", "\\\\") not in json_download.text
+
+
+def test_analyze_explicit_scope_support_yields_partial_and_report_preserves_scope(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(api_module, "_REPORT_ROOT", tmp_path)
+    body = _request_body()
+    body["requirements"] = "Sort values in ascending and descending order."
+    body["source_code"] = (
+        "def sort_values(values, descending=True):\n"
+        "    return sorted(values, reverse=descending)\n"
+    )
+    body["requirement_scopes"] = {
+        "REQ-001": ["ascending", "descending"],
+    }
+    body["test_cases"] = [
+        {
+            "test_id": "TEST-ASCENDING",
+            "requirement_id": "REQ-001",
+            "sub_requirement_id": "ascending",
+            "function": "sort_values",
+            "args": [[2, 5, 1], False],
+            "expected": [1, 2, 5],
+        },
+    ]
+
+    response = _client().post("/api/analyze", json=body)
+
+    assert response.status_code == 200
+    result = response.json()
+    assert result["requirement_assessments"][0]["status"] == "PARTIALLY_SATISFIED"
+    assert result["raw_analyzer_results"]["functional"][0]["sub_requirement_id"] == "ascending"
+    assert result["requirement_mappings"]["mappings"]
+    report = _client().get(f"/api/reports/{result['report_id']}").json()
+    assert report["requirements"][0]["sub_requirements"] == ["ascending", "descending"]
+    assert result["requirement_assessments"][0]["sub_requirements"] == [
+        "ascending",
+        "descending",
+    ]
+
+
+def test_analyze_rejects_test_scope_not_declared_for_requirement() -> None:
+    body = _request_body()
+    body["requirement_scopes"] = {"REQ-001": ["descending"]}
+    body["test_cases"][0]["sub_requirement_id"] = "ascending"
+
+    response = _client().post("/api/analyze", json=body)
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "invalid_verification_input"
+    assert "declared scope" in response.json()["error"]["message"]
+
+
+def test_realistic_demo_runs_through_pipeline_and_returns_four_verdicts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(api_module, "_REPORT_ROOT", tmp_path)
+    demo_path = Path(__file__).parent.parent / "frontend" / "examples" / "evidence-demo.json"
+    demo_request = json.loads(demo_path.read_text(encoding="utf-8"))
+    client = _client()
+
+    response = client.post("/api/analyze", json=demo_request)
+
+    assert response.status_code == 200
+    result = response.json()
+    verdicts = {
+        assessment["requirement_id"]: assessment["status"]
+        for assessment in result["requirement_assessments"]
+    }
+    assert verdicts == {
+        "REQ-001": "SATISFIED",
+        "REQ-002": "PARTIALLY_SATISFIED",
+        "REQ-003": "NOT_SATISFIED",
+        "REQ-004": "UNKNOWN",
+    }
+    assert result["analyzer_summaries"]["security"]["status"] == "COMPLETED"
+    assert any(
+        finding["rule_id"] == "B307"
+        for finding in result["raw_analyzer_results"]["security"]["findings"]
+    )
+    report = client.get(f"/api/reports/{result['report_id']}").json()
+    assert {
+        item["requirement_id"]: item["status"]
+        for item in report["requirements"]
+    } == verdicts
+    assert report["original_requirements"] == demo_request["requirements"]
+    assert report["analysis_summary"]["requirement_count"] == 4
+    assert report["analysis_summary"]["evidence_record_count"] == len(report["evidence"])
+    assert report["verdict_distribution"] == {
+        "SATISFIED": 1,
+        "PARTIALLY_SATISFIED": 1,
+        "NOT_SATISFIED": 1,
+        "UNKNOWN": 1,
+    }
+    assert all(
+        requirement["category"] == "UNCLASSIFIED"
+        and requirement["category_source"]
+        == "not classified by the requirement extractor"
+        for requirement in report["requirements"]
+    )
+    assert "Original natural-language requirements" in client.get(
+        f"/api/reports/{result['report_id']}/html",
+    ).text
+
+
+def test_report_records_failed_test_and_requirement_without_test_evidence(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(api_module, "_REPORT_ROOT", tmp_path)
+    body = {
+        "project_name": "report-evidence-gaps",
+        "requirements": (
+            "Return the maximum value in a list. "
+            "Return a greeting for the supplied name."
+        ),
+        "source_code": (
+            "def maximum(values):\n"
+            "    return min(values)\n\n"
+            "def greeting(name):\n"
+            "    return f'Hello, {name}'\n"
+        ),
+        "test_cases": [
+            {
+                "test_id": "TEST-MAXIMUM",
+                "requirement_id": "REQ-001",
+                "function": "maximum",
+                "args": [[2, 5, 1]],
+                "expected": 5,
+            },
+        ],
+    }
+
+    client = _client()
+    response = client.post("/api/analyze", json=body)
+
+    assert response.status_code == 200
+    result = response.json()
+    report_response = client.get(f"/api/reports/{result['report_id']}")
+    json_download = client.get(f"/api/reports/{result['report_id']}/json")
+    html_download = client.get(f"/api/reports/{result['report_id']}/html")
+
+    assert report_response.status_code == 200
+    report = report_response.json()
+    assert report["original_requirements"] == body["requirements"]
+    assert report["functional_test_results"][0]["test_status"] == "FAILED"
+    assert report["functional_test_results"][0]["requirement_id"] == "REQ-001"
+    assert report["requirements_without_test_evidence"] == [
+        {
+            "requirement_id": "REQ-002",
+            "description": "Return a greeting for the supplied name.",
+            "status": "UNKNOWN",
+        }
+    ]
+    assert report["requirement_coverage"]["requirements_without_test_evidence"] == [
+        "REQ-002",
+    ]
+    assert json.loads(json_download.text)["analysis_id"] == result["analysis_id"]
+    assert "FAILED" in html_download.text
+    assert "REQ-002" in html_download.text
+
+
+def test_invalid_python_returns_structured_validation_error() -> None:
+    client = _client()
+    body = _request_body()
+    body["source_code"] = "def broken(:"
+
+    response = client.post("/api/verify", json=body)
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "invalid_verification_input"
+    assert "valid Python" in response.json()["error"]["message"]
+    assert "Traceback" not in response.text
+
+
+def test_request_validation_and_size_errors_are_structured() -> None:
+    client = _client()
+    invalid = _request_body()
+    invalid["project_name"] = ""
+
+    invalid_response = client.post("/api/verify", json=invalid)
+    oversized_response = client.post(
+        "/api/analyze",
+        content=json.dumps(
+            {
+                **_request_body(),
+                "source_code": "x" * 2_500_001,
+            },
+        ),
+        headers={"content-type": "application/json"},
+    )
+
+    assert invalid_response.status_code == 422
+    assert invalid_response.json()["error"]["code"] == "validation_error"
+    assert oversized_response.status_code == 413
+    assert oversized_response.json()["error"]["code"] == "request_too_large"
+
+
+def test_unknown_or_invalid_report_and_analysis_ids_return_404() -> None:
+    client = _client()
+
+    assert client.get("/api/analysis/not-an-id").status_code == 404
+    assert client.get("/api/reports/not-an-id").status_code == 404
+    assert client.get("/api/reports/" + "a" * 32 + "/json").status_code == 404
+    assert client.get("/api/reports/" + "a" * 32 + "/html").status_code == 404
+
+
+@pytest.mark.parametrize(
+    "origin",
+    ["http://localhost:5173", "http://127.0.0.1:5173"],
+)
+def test_cors_allows_frontend_development_origins(origin: str) -> None:
+    client = _client()
+
+    response = client.options(
+        "/api/verify",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == origin
+
+
+def test_unexpected_error_does_not_expose_exception_details(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fail_verification = Mock(side_effect=RuntimeError("private-path-or-secret"))
+    monkeypatch.setattr(api_module, "_run_verification", fail_verification)
+
+    response = _client(raise_server_exceptions=False).post(
+        "/api/verify",
+        json=_request_body(),
+    )
+
+    assert response.status_code == 500
+    assert response.json()["error"]["code"] == "internal_error"
+    assert "private-path-or-secret" not in response.text
+    assert "Traceback" not in response.text

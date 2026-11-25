@@ -44,7 +44,19 @@ _VALID_STATUSES = {
     "NOT_SATISFIED",
     "UNKNOWN",
 }
-_REPORT_SCHEMA_VERSION = "1.0"
+_REPORT_SCHEMA_VERSION = "2.0"
+_STATUS_ORDER = (
+    "SATISFIED",
+    "PARTIALLY_SATISFIED",
+    "NOT_SATISFIED",
+    "UNKNOWN",
+)
+_CATEGORY_FIELDS = (
+    "functional_test_results",
+    "static_analysis_findings",
+    "security_findings",
+    "semantic_findings",
+)
 
 
 def _records(value: Any, label: str) -> list[Mapping[str, Any]]:
@@ -279,6 +291,7 @@ def _traceable_evidence(
         "classification": classification,
         "relationship": relationship,
         "source_tool": evidence.get("source_tool"),
+        "analyzer": evidence.get("source_tool"),
         "source_tool_version": evidence.get("source_tool_version"),
         "finding": evidence.get("finding"),
         "file": evidence.get("file"),
@@ -289,6 +302,31 @@ def _traceable_evidence(
         "confidence": evidence.get("confidence"),
         "run_id": evidence.get("run_id"),
         "tool_finding": evidence.get("tool_finding"),
+        "test_id": (
+            tool_finding.get("test_id")
+            if isinstance(tool_finding, Mapping)
+            else None
+        ),
+        "test_status": (
+            tool_finding.get("status")
+            if isinstance(tool_finding, Mapping)
+            else None
+        ),
+        "expected_output": (
+            tool_finding.get("expected_output")
+            if isinstance(tool_finding, Mapping)
+            else None
+        ),
+        "actual_output": (
+            tool_finding.get("actual_output")
+            if isinstance(tool_finding, Mapping)
+            else None
+        ),
+        "execution_duration_seconds": (
+            tool_finding.get("execution_duration_seconds")
+            if isinstance(tool_finding, Mapping)
+            else None
+        ),
     }
 
 
@@ -398,10 +436,41 @@ def _requirement_report(
         else:
             recommended_action = "Review the scope and limitations of the available evidence."
 
+    raw_scopes = requirement.get("sub_requirements")
+    sub_requirements: list[str] = []
+    if isinstance(raw_scopes, (list, tuple, set, frozenset)):
+        for scope in raw_scopes:
+            if isinstance(scope, str) and scope.strip():
+                sub_requirements.append(scope.strip())
+            elif isinstance(scope, Mapping):
+                scope_id = _text(
+                    scope.get("sub_requirement_id", scope.get("id")),
+                )
+                if scope_id is not None:
+                    sub_requirements.append(scope_id)
+
     return {
         "requirement_id": requirement_id,
+        "index": (
+            requirement.get("index")
+            if isinstance(requirement.get("index"), int)
+            and not isinstance(requirement.get("index"), bool)
+            else None
+        ),
+        "category": _text(requirement.get("category")) or "UNCLASSIFIED",
+        "category_source": (
+            "provided"
+            if _text(requirement.get("category")) is not None
+            else "not classified by the requirement extractor"
+        ),
+        "ambiguous": (
+            requirement.get("ambiguous")
+            if isinstance(requirement.get("ambiguous"), bool)
+            else None
+        ),
         "description": _text(requirement.get("description"))
         or (_text(assessment.get("description")) if assessment is not None else None),
+        "sub_requirements": sub_requirements,
         "status": status,
         **relationship_evidence,
         "functional_test_results": categories.get("functional_test_results", []),
@@ -430,6 +499,8 @@ def generate_report(
     evidence_items = _records(evidence_records, "evidence_records")
     assessment_items = _records(assessments, "assessments")
     metadata = dict(run_metadata or {})
+    requirement_mappings = metadata.pop("requirement_mappings", {})
+    analyzer_statuses = metadata.get("analyzer_statuses", {})
     assessments_by_id: dict[str, Mapping[str, Any]] = {}
     for assessment in assessment_items:
         requirement_id = _text(assessment.get("requirement_id"))
@@ -446,28 +517,296 @@ def generate_report(
     ]
 
     known_requirement_ids = {
-        _text(requirement.get("requirement_id"))
-        for requirement in requirement_items
+        requirement["requirement_id"] for requirement in report_requirements
+    }
+    traceable_evidence = []
+    for evidence in evidence_items:
+        relationship = (_text(evidence.get("relationship")) or "INSUFFICIENT").upper()
+        if relationship not in _RELATIONSHIP_FIELDS:
+            relationship = "INSUFFICIENT"
+        traceable_evidence.append(_traceable_evidence(evidence, relationship))
+
+    evidence_by_category = {
+        category: [
+            item
+            for item in traceable_evidence
+            if _EVIDENCE_CATEGORIES.get(
+                (_text(item.get("evidence_type")) or "").upper(),
+            ) == category
+        ]
+        for category in _CATEGORY_FIELDS
     }
     unmapped_or_unassociated = [
-        _traceable_evidence(evidence, relationship)
-        for evidence in evidence_items
-        for relationship in (
-            (_text(evidence.get("relationship")) or "INSUFFICIENT").upper(),
-        )
-        if _text(evidence.get("requirement_id")) not in known_requirement_ids
+        item
+        for item in traceable_evidence
+        if item.get("requirement_id") not in known_requirement_ids
     ]
+
+    mapping_records = (
+        requirement_mappings.get("mappings")
+        if isinstance(requirement_mappings, Mapping)
+        else None
+    )
+    mapped_ids = set()
+    if isinstance(mapping_records, list):
+        for mapping in mapping_records:
+            if not isinstance(mapping, Mapping):
+                continue
+            requirement_id = _text(mapping.get("requirement_id"))
+            locations = mapping.get("locations")
+            has_location = isinstance(locations, list) and bool(locations)
+            if (
+                requirement_id is not None
+                and (mapping.get("has_evidence") is True or has_location)
+            ):
+                mapped_ids.add(requirement_id)
+    declared_unmapped_ids = (
+        requirement_mappings.get("unmapped_requirement_ids")
+        if isinstance(requirement_mappings, Mapping)
+        else None
+    )
+    if isinstance(declared_unmapped_ids, list):
+        unmapped_ids = {
+            item for item in declared_unmapped_ids
+            if isinstance(item, str) and item in known_requirement_ids
+        }
+    elif (
+        isinstance(requirement_mappings, Mapping)
+        and requirement_mappings.get("parsed") is True
+    ):
+        unmapped_ids = known_requirement_ids - mapped_ids
+    else:
+        unmapped_ids = set()
+    requirements_by_id = {
+        item["requirement_id"]: item for item in report_requirements
+    }
+    unmapped_requirements = [
+        {
+            "requirement_id": requirement_id,
+            "description": requirements_by_id[requirement_id]["description"],
+            "category": requirements_by_id[requirement_id]["category"],
+        }
+        for requirement_id in sorted(unmapped_ids)
+    ]
+
+    verdict_distribution = {
+        status: sum(item["status"] == status for item in report_requirements)
+        for status in _STATUS_ORDER
+    }
+    requirements_without_test_evidence = [
+        {
+            "requirement_id": item["requirement_id"],
+            "description": item["description"],
+            "status": item["status"],
+        }
+        for item in report_requirements
+        if not item["functional_test_results"]
+    ]
+    requirements_without_evidence = [
+        item["requirement_id"]
+        for item in report_requirements
+        if not any(
+            evidence.get("requirement_id") == item["requirement_id"]
+            for evidence in traceable_evidence
+        )
+    ]
+    requirements_with_evidence = len(report_requirements) - len(
+        requirements_without_evidence,
+    )
+    requirement_count = len(report_requirements)
+    evidence_coverage = (
+        round(requirements_with_evidence * 100 / requirement_count, 1)
+        if requirement_count
+        else None
+    )
+
+    conflicting_evidence = []
+    for item in report_requirements:
+        supporting_ids = [
+            evidence.get("evidence_id")
+            for evidence in item["supporting_evidence"]
+            if evidence.get("evidence_id")
+        ]
+        contradicting_ids = [
+            evidence.get("evidence_id")
+            for evidence in item["contradicting_evidence"]
+            if evidence.get("evidence_id")
+        ]
+        if supporting_ids and contradicting_ids:
+            conflicting_evidence.append(
+                {
+                    "requirement_id": item["requirement_id"],
+                    "supporting_evidence_ids": supporting_ids,
+                    "contradicting_evidence_ids": contradicting_ids,
+                },
+            )
+
+    unknown_requirements = [
+        item for item in report_requirements if item["status"] == "UNKNOWN"
+    ]
+    insufficient_evidence = [
+        item
+        for item in traceable_evidence
+        if item["relationship"] == "INSUFFICIENT"
+    ]
+    incomplete_analyzers = []
+    if isinstance(analyzer_statuses, Mapping):
+        for analyzer, status_value in analyzer_statuses.items():
+            status = (
+                _text(status_value.get("status"))
+                if isinstance(status_value, Mapping)
+                else _text(status_value)
+            )
+            if status is not None and status not in {
+                "COMPLETED",
+                "COMPLETED_WITH_FINDINGS",
+                "NO_FINDINGS",
+            }:
+                incomplete_analyzers.append(
+                    {"analyzer": str(analyzer), "status": status},
+                )
+
+    errors = metadata.get("errors", [])
+    warnings = metadata.get("warnings", [])
+    if not isinstance(errors, list):
+        errors = []
+    if not isinstance(warnings, list):
+        warnings = []
+    analysis_status = _text(metadata.get("analysis_status"))
+    if analysis_status is None:
+        analysis_status = (
+            "COMPLETED_WITH_ERRORS"
+            if errors or incomplete_analyzers
+            else "COMPLETED"
+        )
+
+    recommended_next_actions = [
+        {
+            "requirement_id": item["requirement_id"],
+            "action": item["recommended_developer_action"],
+            "basis": "requirement assessment",
+        }
+        for item in report_requirements
+        if item["recommended_developer_action"]
+    ]
+    recommended_next_actions.extend(
+        {
+            "requirement_id": item["requirement_id"],
+            "action": (
+                f"Add a functional test explicitly mapped to "
+                f"{item['requirement_id']}."
+            ),
+            "basis": "no functional test evidence is associated with this requirement",
+        }
+        for item in requirements_without_test_evidence
+    )
+    recommended_next_actions.extend(
+        {
+            "requirement_id": None,
+            "action": (
+                f"Review the {item['analyzer']} analyzer status ({item['status']}) "
+                "before drawing conclusions."
+            ),
+            "basis": "analyzer status",
+        }
+        for item in incomplete_analyzers
+    )
+
+    limitations = [
+        (
+            "Requirement-to-code mappings are heuristic navigation hints and do "
+            "not contribute to verdicts."
+        ),
+        (
+            "Static and security findings are observations; they do not by "
+            "themselves establish functional correctness."
+        ),
+        (
+            "Verdicts reflect only the supplied requirements, test cases, source, "
+            "and analyzer outputs; they are not proof of correctness."
+        ),
+        "No aggregate Trust Score is computed because no agreed scoring method is configured.",
+    ]
+    if _text(metadata.get("original_requirements")) is None:
+        limitations.append(
+            "The original natural-language requirements were not supplied to the report generator.",
+        )
+
     project_id = _text(metadata.get("project_id"))
     run_id = _text(metadata.get("run_id"))
+    timestamp = _timestamp(metadata)
+    coverage = {
+        "requirement_count": requirement_count,
+        "requirements_with_evidence": requirements_with_evidence,
+        "requirements_without_evidence": requirements_without_evidence,
+        "evidence_coverage_percent": evidence_coverage,
+        "requirements_with_functional_tests": (
+            requirement_count - len(requirements_without_test_evidence)
+        ),
+        "requirements_without_test_evidence": [
+            item["requirement_id"]
+            for item in requirements_without_test_evidence
+        ],
+        "requirements_with_code_mapping": len(mapped_ids & known_requirement_ids),
+        "unmapped_requirement_ids": sorted(unmapped_ids),
+    }
+    functional_status_distribution: dict[str, int] = {}
+    for evidence in evidence_by_category["functional_test_results"]:
+        status = _text(evidence.get("test_status")) or "UNKNOWN"
+        functional_status_distribution[status] = (
+            functional_status_distribution.get(status, 0) + 1
+        )
+    summary = {
+        "analysis_status": analysis_status,
+        "requirement_count": requirement_count,
+        "evidence_record_count": len(traceable_evidence),
+        "requirements_with_evidence": requirements_with_evidence,
+        "requirements_without_evidence": len(requirements_without_evidence),
+        "functional_test_count": len(evidence_by_category["functional_test_results"]),
+        "static_finding_count": len(evidence_by_category["static_analysis_findings"]),
+        "security_finding_count": len(evidence_by_category["security_findings"]),
+        "verdict_distribution": verdict_distribution,
+        "functional_test_status_distribution": functional_status_distribution,
+        "error_count": len(errors),
+        "warning_count": len(warnings),
+    }
     report = {
         "report_schema_version": _REPORT_SCHEMA_VERSION,
         "project_id": project_id,
+        "project_name": project_id,
         "run_id": run_id,
-        "run_datetime": _timestamp(metadata),
+        "analysis_id": run_id,
+        "run_datetime": timestamp,
+        "original_requirements": _text(metadata.get("original_requirements")),
         "run_metadata": _json_safe(metadata),
+        "analysis_summary": summary,
+        "requirement_coverage": coverage,
+        "verdict_distribution": verdict_distribution,
         "requirements": report_requirements,
+        "requirement_mappings": _json_safe(requirement_mappings),
+        "evidence": traceable_evidence,
+        **evidence_by_category,
+        "unmapped_requirements": unmapped_requirements,
+        "requirements_without_test_evidence": requirements_without_test_evidence,
+        "unknown_or_incomplete_evidence": {
+            "unknown_requirements": [
+                {
+                    "requirement_id": item["requirement_id"],
+                    "description": item["description"],
+                    "evidence_gaps": item["evidence_gaps"],
+                }
+                for item in unknown_requirements
+            ],
+            "insufficient_evidence": insufficient_evidence,
+            "incomplete_analyzers": incomplete_analyzers,
+            "analysis_errors": _json_safe(errors),
+            "analysis_warnings": _json_safe(warnings),
+        },
+        "conflicting_evidence": conflicting_evidence,
         "unmapped_or_unassociated_evidence": unmapped_or_unassociated,
-        "analyzer_statuses": _json_safe(metadata.get("analyzer_statuses", [])),
+        "analyzer_statuses": _json_safe(analyzer_statuses),
+        "limitations": limitations,
+        "recommended_next_actions": recommended_next_actions,
         "trust_score": None,
         "trust_score_note": (
             "No agreed scoring implementation is available; no Trust Score is reported."
@@ -501,7 +840,7 @@ def _html_escape(value: Any) -> str:
 
 def _evidence_html(records: list[Mapping[str, Any]]) -> str:
     if not records:
-        return "<p>None recorded.</p>"
+        return '<p class="empty">None recorded.</p>'
 
     items: list[str] = []
     for record in records:
@@ -523,7 +862,145 @@ def _evidence_html(records: list[Mapping[str, Any]]) -> str:
             f"<strong>Severity:</strong> {_html_escape(record.get('severity'))}",
             f"<strong>Confidence:</strong> {_html_escape(record.get('confidence'))}",
         ]
-        items.append("<li>" + "<br>".join(details) + "</li>")
+        if record.get("test_id") is not None:
+            details.extend(
+                [
+                    f"<strong>Test ID:</strong> {_html_escape(record.get('test_id'))}",
+                    f"<strong>Test status:</strong> {_html_escape(record.get('test_status'))}",
+                    f"<strong>Expected output:</strong> {_html_escape(record.get('expected_output'))}",
+                    f"<strong>Actual output:</strong> {_html_escape(record.get('actual_output'))}",
+                    (
+                        "<strong>Duration (seconds):</strong> "
+                        f"{_html_escape(record.get('execution_duration_seconds'))}"
+                    ),
+                ],
+            )
+        tool_finding = record.get("tool_finding")
+        if tool_finding is not None:
+            details.append(
+                "<details><summary>Analyzer record</summary><pre>"
+                f"{_html_escape(tool_finding)}</pre></details>"
+            )
+        evidence_id = _html_escape(record.get("evidence_id"))
+        finding = _html_escape(record.get("finding"))
+        items.append(
+            "<details class=\"evidence-item\"><summary>"
+            f"<strong>{evidence_id}</strong> &middot; {finding}</summary>"
+            "<div class=\"evidence-details\">" + "<br>".join(details) + "</div>"
+            "</details>"
+        )
+    return "".join(items)
+
+
+def _evidence_table(
+    records: list[Mapping[str, Any]],
+    *,
+    functional: bool = False,
+) -> str:
+    if not records:
+        return '<p class="empty">None recorded.</p>'
+
+    rows: list[str] = []
+    for record in records:
+        line_start = record.get("line_start")
+        line_end = record.get("line_end")
+        line_range = (
+            f"{line_start}-{line_end}"
+            if line_start is not None and line_end is not None and line_end != line_start
+            else str(line_start) if line_start is not None else "Not available"
+        )
+        if functional:
+            status = _text(record.get("test_status")) or "UNKNOWN"
+            rows.append(
+                "<tr>"
+                f"<td>{_html_escape(record.get('test_id'))}</td>"
+                f"<td>{_html_escape(record.get('requirement_id'))}</td>"
+                f'<td><span class="badge status-{_html_escape(status.lower())}">'
+                f"{_html_escape(status)}</span></td>"
+                f"<td>{_html_escape(record.get('expected_output'))}</td>"
+                f"<td>{_html_escape(record.get('actual_output'))}</td>"
+                f"<td>{_html_escape(record.get('source_tool'))}</td>"
+                f"<td>{_html_escape(record.get('finding'))}</td>"
+                "</tr>"
+            )
+        else:
+            rows.append(
+                "<tr>"
+                f"<td>{_html_escape(record.get('evidence_id'))}</td>"
+                f"<td>{_html_escape(record.get('requirement_id'))}</td>"
+                f"<td>{_html_escape(record.get('source_tool'))}</td>"
+                f"<td>{_html_escape(record.get('severity'))}</td>"
+                f"<td>{_html_escape(record.get('file'))}:{_html_escape(line_range)}</td>"
+                f"<td>{_html_escape(record.get('finding'))}</td>"
+                "</tr>"
+            )
+    if functional:
+        headings = (
+            "<th>Test ID</th><th>Requirement</th><th>Status</th>"
+            "<th>Expected</th><th>Actual</th><th>Analyzer</th><th>Finding</th>"
+        )
+    else:
+        headings = (
+            "<th>Evidence ID</th><th>Requirement</th><th>Analyzer</th>"
+            "<th>Severity</th><th>Location</th><th>Finding</th>"
+        )
+    return (
+        '<div class="table-wrap"><table><thead><tr>'
+        + headings
+        + "</tr></thead><tbody>"
+        + "".join(rows)
+        + "</tbody></table></div>"
+    )
+
+
+def _requirement_mappings_html(value: Any) -> str:
+    if not isinstance(value, Mapping):
+        return "<p>Code mapping was not returned by the pipeline.</p>"
+    if value.get("parsed") is not True:
+        return (
+            "<p>Code mapping was unavailable: "
+            f"{_html_escape(value.get('error'))}</p>"
+        )
+    mappings = value.get("mappings")
+    if not isinstance(mappings, list) or not mappings:
+        return "<p>No keyword-matched code locations were found.</p>"
+
+    items: list[str] = []
+    for mapping in mappings:
+        if not isinstance(mapping, Mapping):
+            continue
+        locations = mapping.get("locations")
+        rendered_locations: list[str] = []
+        if isinstance(locations, list):
+            for location in locations:
+                if not isinstance(location, Mapping):
+                    continue
+                rendered_locations.append(
+                    f"{_html_escape(location.get('node_type'))} "
+                    f"{_html_escape(location.get('name'))} "
+                    f"(line {_html_escape(location.get('line'))})",
+                )
+        matched_keywords = mapping.get("matched_keywords")
+        keyword_text = (
+            ", ".join(
+                _html_escape(keyword)
+                for keyword in matched_keywords
+                if isinstance(keyword, str)
+            )
+            if isinstance(matched_keywords, list)
+            else ""
+        )
+        items.append(
+            "<li><strong>"
+            f"{_html_escape(mapping.get('requirement_id'))}</strong>: "
+            f"matched keywords [{keyword_text}]. "
+            + (
+                "Locations: " + ", ".join(rendered_locations) + "."
+                if rendered_locations
+                else "No locations."
+            )
+            + "</li>"
+        )
     return "<ul>" + "".join(items) + "</ul>"
 
 
@@ -535,66 +1012,303 @@ def generate_html_report(
 ) -> str:
     """Generate an HTML report, escaping all untrusted record content."""
     report = generate_report(requirements, evidence_records, assessments, run_metadata)
-    sections: list[str] = []
-    for requirement in report["requirements"]:
-        status = _html_escape(requirement["status"])
-        gaps = requirement["evidence_gaps"]
-        gap_html = (
-            "<ul>" + "".join(f"<li>{_html_escape(gap)}</li>" for gap in gaps) + "</ul>"
-            if gaps
-            else "<p>None recorded.</p>"
+    summary = report["analysis_summary"]
+    coverage = report["requirement_coverage"]
+    metadata_rows = "".join(
+        "<tr>"
+        f"<th>{_html_escape(label)}</th><td>{_html_escape(value)}</td>"
+        "</tr>"
+        for label, value in (
+            ("Project", report["project_name"]),
+            ("Analysis ID", report["analysis_id"]),
+            ("Run date", report["run_datetime"]),
+            ("Analysis status", summary["analysis_status"]),
+            ("Source file", report["run_metadata"].get("source_file")),
         )
-        category_sections = [
-            ("Supporting evidence", "supporting_evidence"),
-            ("Contradicting evidence", "contradicting_evidence"),
-            ("Partially supporting evidence", "partially_supporting_evidence"),
-            ("Insufficient evidence", "insufficient_evidence"),
-            ("Functional test results", "functional_test_results"),
-            ("Static-analysis findings", "static_analysis_findings"),
-            ("Security findings", "security_findings"),
-            ("Semantic findings", "semantic_findings"),
-        ]
-        details = "".join(
-            f"<section><h4>{title}</h4>{_evidence_html(requirement[key])}</section>"
+    )
+    original_requirements = report["original_requirements"]
+    original_requirements_html = (
+        f"<pre>{_html_escape(original_requirements)}</pre>"
+        if original_requirements is not None
+        else '<p class="empty">Original natural-language requirements were not provided.</p>'
+    )
+
+    verdict_rows = "".join(
+        "<tr>"
+        f'<td><span class="badge status-{_html_escape(status.lower())}">'
+        f"{_html_escape(status)}</span></td><td>{count}</td></tr>"
+        for status, count in report["verdict_distribution"].items()
+    )
+    requirement_rows = "".join(
+        "<tr>"
+        f"<td>{_html_escape(item['requirement_id'])}</td>"
+        f"<td>{_html_escape(item['category'])}</td>"
+        f"<td>{_html_escape(item['description'])}</td>"
+        f'<td><span class="badge status-{_html_escape(item["status"].lower())}">'
+        f"{_html_escape(item['status'])}</span></td>"
+        f"<td>{len(item['functional_test_results'])}</td>"
+        f"<td>{len(item['supporting_evidence']) + len(item['contradicting_evidence']) + len(item['insufficient_evidence'])}</td>"
+        "</tr>"
+        for item in report["requirements"]
+    )
+    if not requirement_rows:
+        requirement_rows = '<tr><td colspan="6" class="empty">No atomic requirements were supplied.</td></tr>'
+
+    requirement_details = []
+    category_sections = (
+        ("Supporting evidence", "supporting_evidence"),
+        ("Contradicting evidence", "contradicting_evidence"),
+        ("Partially supporting evidence", "partially_supporting_evidence"),
+        ("Insufficient evidence", "insufficient_evidence"),
+    )
+    for requirement in report["requirements"]:
+        status = requirement["status"]
+        evidence_sections = "".join(
+            "<details><summary>"
+            f"{title} ({len(requirement[key])})</summary>"
+            f"{_evidence_html(requirement[key])}</details>"
             for title, key in category_sections
         )
-        sections.append(
-            "<article>"
-            f"<h2>{_html_escape(requirement['requirement_id'])}: "
-            f"{_html_escape(requirement['description'])}</h2>"
-            f'<p class="status status-{status.lower()}">Status: {status}</p>'
-            f"<p><strong>Explanation:</strong> {_html_escape(requirement['explanation'])}</p>"
-            f"<p><strong>Recommended developer action:</strong> "
+        gaps = (
+            "<ul>"
+            + "".join(
+                f"<li>{_html_escape(gap)}</li>"
+                for gap in requirement["evidence_gaps"]
+            )
+            + "</ul>"
+            if requirement["evidence_gaps"]
+            else '<p class="empty">None recorded.</p>'
+        )
+        requirement_details.append(
+            "<article class=\"requirement-card\">"
+            "<header><div>"
+            f"<p class=\"eyebrow\">{_html_escape(requirement['requirement_id'])} "
+            f"&middot; {_html_escape(requirement['category'])}</p>"
+            f"<h3>{_html_escape(requirement['description'])}</h3>"
+            "</div>"
+            f'<span class="badge status-{_html_escape(status.lower())}">'
+            f"{_html_escape(status)}</span></header>"
+            f"<p>{_html_escape(requirement['explanation'])}</p>"
+            f"<p><strong>Recommended next action:</strong> "
             f"{_html_escape(requirement['recommended_developer_action'])}</p>"
-            f"<section><h4>Evidence gaps</h4>{gap_html}</section>"
-            f"{details}</article>"
+            f"<section><h4>Evidence gaps</h4>{gaps}</section>"
+            f"{evidence_sections}</article>"
         )
 
-    metadata = report["run_metadata"]
-    unmapped = report["unmapped_or_unassociated_evidence"]
-    unmapped_html = _evidence_html(unmapped)
-    statuses = _html_escape(report["analyzer_statuses"])
+    def id_table(items: list[Mapping[str, Any]], columns: tuple[tuple[str, str], ...]) -> str:
+        if not items:
+            return '<p class="empty">None recorded.</p>'
+        headings = "".join(f"<th>{_html_escape(title)}</th>" for title, _ in columns)
+        rows = "".join(
+            "<tr>"
+            + "".join(
+                f"<td>{_html_escape(item.get(key))}</td>"
+                for _, key in columns
+            )
+            + "</tr>"
+            for item in items
+        )
+        return (
+            '<div class="table-wrap"><table><thead><tr>'
+            + headings
+            + "</tr></thead><tbody>"
+            + rows
+            + "</tbody></table></div>"
+        )
+
+    unmapped_requirements_html = id_table(
+        report["unmapped_requirements"],
+        (("Requirement ID", "requirement_id"), ("Category", "category"), ("Requirement", "description")),
+    )
+    no_test_evidence_html = id_table(
+        report["requirements_without_test_evidence"],
+        (("Requirement ID", "requirement_id"), ("Status", "status"), ("Requirement", "description")),
+    )
+    unknown_data = report["unknown_or_incomplete_evidence"]
+    unknown_requirements_html = id_table(
+        unknown_data["unknown_requirements"],
+        (("Requirement ID", "requirement_id"), ("Requirement", "description"), ("Evidence gaps", "evidence_gaps")),
+    )
+    incomplete_analyzers_html = id_table(
+        unknown_data["incomplete_analyzers"],
+        (("Analyzer", "analyzer"), ("Status", "status")),
+    )
+    conflict_rows = "".join(
+        "<tr>"
+        f"<td>{_html_escape(item['requirement_id'])}</td>"
+        f"<td>{_html_escape(item['supporting_evidence_ids'])}</td>"
+        f"<td>{_html_escape(item['contradicting_evidence_ids'])}</td>"
+        "</tr>"
+        for item in report["conflicting_evidence"]
+    ) or '<tr><td colspan="3" class="empty">No requirement has both supporting and contradicting evidence.</td></tr>'
+    conflict_table = (
+        '<div class="table-wrap"><table><thead><tr><th>Requirement ID</th>'
+        "<th>Supporting evidence IDs</th><th>Contradicting evidence IDs</th>"
+        "</tr></thead><tbody>"
+        + conflict_rows
+        + "</tbody></table></div>"
+    )
+    limitations_html = "".join(
+        f"<li>{_html_escape(item)}</li>" for item in report["limitations"]
+    )
+    actions_html = "".join(
+        "<li>"
+        + (
+            f"<strong>{_html_escape(item['requirement_id'])}:</strong> "
+            if item["requirement_id"]
+            else ""
+        )
+        + f"{_html_escape(item['action'])} "
+        + f"<span class=\"muted\">({_html_escape(item['basis'])})</span></li>"
+        for item in report["recommended_next_actions"]
+    ) or '<li class="empty">No additional next actions were generated from the analysis data.</li>'
+    analysis_errors_html = "".join(
+        f"<li>{_html_escape(item)}</li>" for item in unknown_data["analysis_errors"]
+    ) or '<li class="empty">None recorded.</li>'
+    analysis_warnings_html = "".join(
+        f"<li>{_html_escape(item)}</li>" for item in unknown_data["analysis_warnings"]
+    ) or '<li class="empty">None recorded.</li>'
+
+    mappings_html = _requirement_mappings_html(report["requirement_mappings"])
     return (
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
         "<title>TrustCode Verification Report</title>"
         "<style>"
-        "body{font-family:system-ui,sans-serif;max-width:1100px;margin:2rem auto;"
-        "padding:0 1rem;color:#222}article{border:1px solid #bbb;padding:1rem;"
-        "margin:1rem 0;border-radius:.4rem}li{margin:.5rem 0}.status{font-weight:bold}"
-        ".status-unknown{color:#7a4b00}.status-not_satisfied{color:#a00}"
-        ".status-satisfied{color:#176b2c}"
-        "</style></head><body>"
-        "<h1>TrustCode Verification Report</h1>"
-        f"<p><strong>Project:</strong> {_html_escape(report['project_id'])}</p>"
-        f"<p><strong>Run:</strong> {_html_escape(report['run_id'])}</p>"
-        f"<p><strong>Date and time:</strong> {_html_escape(report['run_datetime'])}</p>"
-        f"<p><strong>Analyzer statuses:</strong> {statuses}</p>"
-        f"<p><strong>Run metadata:</strong> {_html_escape(metadata)}</p>"
-        + ("".join(sections) if sections else "<p>No requirements were supplied.</p>")
-        + "<section><h2>Unmapped or unassociated evidence</h2>"
-        + unmapped_html
-        + "</section><p>No Trust Score is reported because no agreed scoring "
-        "implementation is available. Status reflects available evidence only, "
-        "not proof of correctness.</p></body></html>"
+        ":root{color-scheme:light;--ink:#17243a;--muted:#607087;--line:#dce4ee;"
+        "--panel:#fff;--canvas:#f3f6fa;--accent:#3758a5}"
+        "*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);"
+        "font:14px/1.55 Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif}"
+        "main{max-width:1180px;margin:0 auto;padding:36px 24px 64px}"
+        "h1{font-size:32px;line-height:1.15;margin:6px 0 10px}h2{font-size:20px;margin:0 0 14px}"
+        "h3{font-size:16px;margin:4px 0}h4{font-size:13px;margin:12px 0 6px}"
+        "p{margin:8px 0}.eyebrow{color:var(--accent);font-size:11px;font-weight:750;"
+        "letter-spacing:.11em;text-transform:uppercase;margin:0 0 6px}"
+        ".hero,.panel,.requirement-card{background:var(--panel);border:1px solid var(--line);"
+        "border-radius:12px;box-shadow:0 3px 14px rgba(30,48,75,.045)}"
+        ".hero{padding:24px;margin-bottom:16px}.hero-meta{color:var(--muted);font-size:12px}"
+        ".panel{padding:20px;margin:16px 0}.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));"
+        "gap:12px;margin:16px 0}.metric{background:#fff;border:1px solid var(--line);"
+        "border-radius:10px;padding:14px}.metric strong{display:block;font-size:23px}"
+        ".metric span,.muted,.empty{color:var(--muted)}pre{white-space:pre-wrap;overflow-wrap:anywhere;"
+        "background:#f6f8fb;border:1px solid var(--line);border-radius:8px;padding:14px;"
+        "font:13px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}"
+        ".table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:12px}"
+        "th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid var(--line)}"
+        "th{background:#f5f7fa;color:#53627a;font-size:10px;letter-spacing:.06em;text-transform:uppercase}"
+        ".badge{display:inline-block;padding:3px 8px;border-radius:999px;font-size:10px;font-weight:750}"
+        ".status-satisfied,.status-passed{color:#176b45;background:#e6f5ec}"
+        ".status-partially_satisfied,.status-timeout{color:#89600a;background:#fff2cf}"
+        ".status-not_satisfied,.status-failed,.status-error{color:#a2343d;background:#fde9e8}"
+        ".status-unknown,.status-insufficient,.status-not_run{color:#59677b;background:#edf1f6}"
+        ".requirement-card{padding:18px;margin:12px 0;break-inside:avoid}"
+        ".requirement-card header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}"
+        "details{border:1px solid var(--line);border-radius:8px;padding:9px 12px;margin:8px 0;background:#fff}"
+        "summary{cursor:pointer;font-weight:650}summary:focus-visible{outline:2px solid var(--accent)}"
+        ".evidence-item{background:#f8fafc}.evidence-details{padding:10px 4px;color:#33445c}"
+        ".evidence-details pre{font-size:11px}.actions li,.limitations li{margin:7px 0}"
+        ".split{display:grid;grid-template-columns:1fr 1fr;gap:16px}"
+        "footer{margin-top:24px;padding-top:14px;border-top:1px solid var(--line);"
+        "color:var(--muted);font-size:11px}"
+        "@media(max-width:720px){main{padding:18px 12px 36px}.metrics{grid-template-columns:repeat(2,1fr)}"
+        ".split{grid-template-columns:1fr}h1{font-size:25px}.panel{padding:15px}}"
+        "@media print{body{background:#fff;font-size:10pt}main{max-width:none;padding:0}"
+        ".hero,.panel,.requirement-card,.metric{box-shadow:none;background:#fff}"
+        "details{break-inside:avoid}details:not([open])>*:not(summary){display:block}"
+        "a{color:inherit;text-decoration:none}.table-wrap{overflow:visible}th,td{padding:6px}}"
+        "</style></head><body><main>"
+        "<header class=\"hero\"><p class=\"eyebrow\">TrustCode &middot; Evidence-based verification</p>"
+        "<h1>Verification report</h1>"
+        f"<p class=\"hero-meta\">{_html_escape(report['project_name'])} | "
+        f"Analysis {_html_escape(report['analysis_id'])} | "
+        f"{_html_escape(report['run_datetime'])}</p>"
+        '<div class="table-wrap"><table><tbody>'
+        + metadata_rows
+        + "</tbody></table></div></header>"
+        '<section class="panel"><h2>Original natural-language requirements</h2>'
+        + original_requirements_html
+        + "</section>"
+        '<section class="metrics">'
+        f'<div class="metric"><strong>{summary["requirement_count"]}</strong><span>Atomic requirements</span></div>'
+        f'<div class="metric"><strong>{coverage["evidence_coverage_percent"] if coverage["evidence_coverage_percent"] is not None else "N/A"}'
+        f'{ "%" if coverage["evidence_coverage_percent"] is not None else ""}</strong><span>Requirements with evidence</span></div>'
+        f'<div class="metric"><strong>{summary["functional_test_count"]}</strong><span>Functional test results</span></div>'
+        f'<div class="metric"><strong>{summary["evidence_record_count"]}</strong><span>Total evidence records</span></div>'
+        "</section>"
+        '<section class="panel"><h2>Overall analysis summary</h2>'
+        f"<p><strong>Analysis status:</strong> {_html_escape(summary['analysis_status'])}</p>"
+        f"<p>{summary['requirements_with_evidence']} of {summary['requirement_count']} "
+        "requirements have associated evidence; this is evidence coverage, not a correctness score.</p>"
+        '<div class="split"><div><h3>Requirement verdict distribution</h3>'
+        '<div class="table-wrap"><table><thead><tr><th>Verdict</th><th>Count</th></tr></thead><tbody>'
+        + verdict_rows
+        + "</tbody></table></div></div><div><h3>Requirement coverage</h3>"
+        '<div class="table-wrap"><table><tbody>'
+        f"<tr><th>Total requirements</th><td>{coverage['requirement_count']}</td></tr>"
+        f"<tr><th>With associated evidence</th><td>{coverage['requirements_with_evidence']}</td></tr>"
+        f"<tr><th>Without associated evidence</th><td>{coverage['requirements_without_evidence']}</td></tr>"
+        f"<tr><th>With functional tests</th><td>{coverage['requirements_with_functional_tests']}</td></tr>"
+        f"<tr><th>With code mapping</th><td>{coverage['requirements_with_code_mapping']}</td></tr>"
+        "</tbody></table></div></div></div></section>"
+        '<section class="panel"><h2>Extracted atomic requirements</h2>'
+        '<div class="table-wrap"><table><thead><tr><th>ID</th><th>Category</th>'
+        "<th>Requirement</th><th>Verdict</th><th>Tests</th><th>Evidence</th>"
+        "</tr></thead><tbody>"
+        + requirement_rows
+        + "</tbody></table></div></section>"
+        '<section class="panel"><h2>Requirement-level findings and evidence</h2>'
+        + (
+            "".join(requirement_details)
+            if requirement_details
+            else '<p class="empty">No atomic requirements were supplied.</p>'
+        )
+        + "</section>"
+        '<section class="panel"><h2>Functional test results</h2>'
+        f"<p>{_html_escape(summary['functional_test_status_distribution'])}</p>"
+        + _evidence_table(report["functional_test_results"], functional=True)
+        + "</section>"
+        '<section class="panel"><h2>Static analysis findings</h2>'
+        + _evidence_table(report["static_analysis_findings"])
+        + "</section>"
+        '<section class="panel"><h2>Security findings</h2>'
+        + _evidence_table(report["security_findings"])
+        + "</section>"
+        '<section class="panel"><h2>Unmapped requirements</h2>'
+        + unmapped_requirements_html
+        + "</section>"
+        '<section class="panel"><h2>Requirements without test evidence</h2>'
+        + no_test_evidence_html
+        + "</section>"
+        '<section class="panel"><h2>Unknown or incomplete evidence</h2>'
+        "<h3>Unknown requirements</h3>"
+        + unknown_requirements_html
+        + "<h3>Insufficient evidence records</h3>"
+        + _evidence_table(unknown_data["insufficient_evidence"])
+        + "<h3>Incomplete analyzers</h3>"
+        + incomplete_analyzers_html
+        + "<div class=\"split\"><div><h3>Analysis errors</h3><ul>"
+        + analysis_errors_html
+        + "</ul></div><div><h3>Analysis warnings</h3><ul>"
+        + analysis_warnings_html
+        + "</ul></div></div></section>"
+        '<section class="panel"><h2>Conflicting evidence</h2>'
+        + conflict_table
+        + "</section>"
+        '<section class="panel"><h2>Unmapped or unassociated evidence</h2>'
+        + _evidence_table(report["unmapped_or_unassociated_evidence"])
+        + "</section>"
+        '<section class="panel"><h2>Requirement-to-code mapping</h2>'
+        "<p>Keyword-matched AST locations are navigation hints only; they are "
+        "not functional evidence or verdict inputs.</p>"
+        + mappings_html
+        + "</section>"
+        '<section class="split"><div class="panel"><h2>Limitations</h2><ul class="limitations">'
+        + limitations_html
+        + "</ul></div><div class=\"panel\"><h2>Recommended next actions</h2>"
+        '<ul class="actions">'
+        + actions_html
+        + "</ul></div></section>"
+        "<footer>Generated from the supplied TrustCode pipeline analysis. "
+        "Evidence IDs and analyzer provenance are preserved in the JSON report.</footer>"
+        "</main></body></html>"
     )

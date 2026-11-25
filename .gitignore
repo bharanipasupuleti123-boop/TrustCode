@@ -2,6 +2,7 @@
 __pycache__/
 *.py[codz]
 *$py.class
+*.tsbuildinfo
 
 # C extensions
 *.so
@@ -152,6 +153,7 @@ activemq-data/
 # Environments
 .env
 .envrc
+.env.local
 .venv
 env/
 venv/
@@ -210,6 +212,11 @@ tempCodeRunnerFile.py
 
 # Ruff stuff:
 .ruff_cache/
+
+# TrustCode API-generated verification reports
+trustcode-reports/
+frontend/.tsupgrader/
+node_modules/
 
 # PyPI configuration file
 .pypirc

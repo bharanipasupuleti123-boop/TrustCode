@@ -1,0 +1,9 @@
+configuration,sample_count,accuracy,macro_precision,macro_recall,macro_f1,macro_false_positive_rate,macro_false_negative_rate,satisfied_precision,satisfied_recall,satisfied_false_positive_rate,satisfied_false_negative_rate,classification_coverage,evidence_coverage,mapping_coverage
+A_functional_only,13,0.6923,0.8,0.8333,0.7083,0.0833,0.1667,1.0,1.0,0.0,0.0,0.6154,0.6923,0.0
+B_mapping_only,13,0.0769,0.0192,0.25,0.0357,0.25,0.75,,0.0,0.0,1.0,0.0,0.0,0.8462
+C_static_security_only,13,0.0769,0.0192,0.25,0.0357,0.25,0.75,,0.0,0.0,1.0,0.0,0.0,0.0
+D_combined,13,0.6923,0.8,0.8333,0.7083,0.0833,0.1667,1.0,1.0,0.0,0.0,0.6154,0.6923,0.8462
+ablation_no_functional,13,0.0769,0.0192,0.25,0.0357,0.25,0.75,,0.0,0.0,1.0,0.0,0.0,0.8462
+ablation_no_mapping,13,0.6923,0.8,0.8333,0.7083,0.0833,0.1667,1.0,1.0,0.0,0.0,0.6154,0.6923,0.0
+ablation_no_static,13,0.6923,0.8,0.8333,0.7083,0.0833,0.1667,1.0,1.0,0.0,0.0,0.6154,0.6923,0.8462
+ablation_no_security,13,0.6923,0.8,0.8333,0.7083,0.0833,0.1667,1.0,1.0,0.0,0.0,0.6154,0.6923,0.8462

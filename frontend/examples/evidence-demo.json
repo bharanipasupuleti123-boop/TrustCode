@@ -1,0 +1,56 @@
+{
+  "project_name": "TrustCode evidence demo",
+  "requirements": "The calculate_total function returns the sum of all item prices.\nThe lookup_user function returns both the user's display name and email address.\nThe calculate_discount function returns the original total when the discount is invalid.\nThe get_customer_age function returns the customer's age in years.",
+  "source_code": "def calculate_total(items):\n    return sum(items)\n\n\ndef lookup_user(user):\n    return {\"display_name\": user.get(\"display_name\")}\n\n\ndef calculate_discount(total, percent):\n    if percent < 0 or percent > 100:\n        return total - percent\n    return total * (1 - percent / 100)\n\n\ndef get_customer_age(customer):\n    return customer.get(\"age\")\n\n\ndef evaluate_formula(expression):\n    return eval(expression)\n",
+  "requirement_scopes": {
+    "REQ-002": [
+      "display_name",
+      "email"
+    ]
+  },
+  "test_cases": [
+    {
+      "test_id": "DEMO-TOTAL-001",
+      "requirement_id": "REQ-001",
+      "function": "calculate_total",
+      "args": [
+        [
+          12,
+          8,
+          3
+        ]
+      ],
+      "expected": 23
+    },
+    {
+      "test_id": "DEMO-USER-NAME-001",
+      "requirement_id": "REQ-002",
+      "sub_requirement_id": "display_name",
+      "function": "lookup_user",
+      "args": [
+        {
+          "display_name": "Ava",
+          "email": "ava@example.test"
+        }
+      ],
+      "expected": {
+        "display_name": "Ava"
+      }
+    },
+    {
+      "test_id": "DEMO-DISCOUNT-INVALID-001",
+      "requirement_id": "REQ-003",
+      "function": "calculate_discount",
+      "args": [
+        100,
+        -10
+      ],
+      "expected": 100,
+      "expected_behavior_valid": true
+    }
+  ],
+  "configuration": {
+    "test_timeout": 5,
+    "security_timeout": 30
+  }
+}

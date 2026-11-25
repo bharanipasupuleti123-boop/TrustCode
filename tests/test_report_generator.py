@@ -89,11 +89,29 @@ class ReportGeneratorTests(unittest.TestCase):
         self.metadata = {
             "project_id": "trustcode-sample",
             "run_id": "run-1",
+            "original_requirements": (
+                "Sort orders in descending order.\nReject unsafe input."
+            ),
             "run_datetime": datetime(2026, 11, 25, 4, 0, tzinfo=timezone.utc),
+            "analysis_status": "COMPLETED_WITH_ERRORS",
             "analyzer_statuses": {
-                "functional": "COMPLETED",
-                "static": "COMPLETED",
-                "security": "COMPLETED",
+                "functional": {"status": "COMPLETED", "result_count": 1},
+                "static": {"status": "COMPLETED", "finding_count": 0},
+                "security": {"status": "NOT_INSTALLED"},
+            },
+            "errors": ["security analyzer unavailable"],
+            "warnings": ["input was not fully tested"],
+            "requirement_mappings": {
+                "parsed": True,
+                "mappings": [
+                    {
+                        "requirement_id": "REQ-1",
+                        "matched_keywords": ["sort"],
+                        "locations": [
+                            {"node_type": "function", "name": "sort_orders", "line": 1},
+                        ],
+                    },
+                ],
             },
         }
 
@@ -207,7 +225,89 @@ class ReportGeneratorTests(unittest.TestCase):
         self.assertEqual(parsed["project_id"], "trustcode-sample")
         self.assertEqual(parsed["run_id"], "run-1")
         self.assertEqual(parsed["run_datetime"], "2026-11-25T04:00:00+00:00")
+        self.assertEqual(
+            parsed["original_requirements"],
+            "Sort orders in descending order.\nReject unsafe input.",
+        )
         self.assertIsNone(parsed["trust_score"])
+        self.assertEqual(
+            parsed["requirement_mappings"]["mappings"][0]["requirement_id"],
+            "REQ-1",
+        )
+
+    def test_summary_categorizes_coverage_verdicts_and_missing_tests(self) -> None:
+        requirements = [dict(item) for item in self.requirements]
+        requirements[0]["category"] = "FUNCTIONAL"
+        report = generate_report(
+            requirements,
+            self.evidence,
+            self.assessments,
+            self.metadata,
+        )
+
+        self.assertEqual(
+            report["analysis_summary"]["analysis_status"],
+            "COMPLETED_WITH_ERRORS",
+        )
+        self.assertEqual(report["verdict_distribution"]["SATISFIED"], 1)
+        self.assertEqual(report["verdict_distribution"]["UNKNOWN"], 1)
+        self.assertEqual(report["requirement_coverage"]["evidence_coverage_percent"], 100)
+        self.assertEqual(report["requirements"][0]["category"], "FUNCTIONAL")
+        self.assertEqual(report["requirements"][1]["category"], "UNCLASSIFIED")
+        self.assertEqual(report["functional_test_results"][0]["test_status"], "PASSED")
+        self.assertEqual(
+            report["functional_test_results"][0]["analyzer"],
+            "test-runner",
+        )
+        self.assertEqual(report["security_findings"][0]["source_tool"], "Bandit")
+        self.assertEqual(
+            report["unmapped_requirements"][0]["requirement_id"],
+            "REQ-2",
+        )
+        self.assertEqual(
+            report["requirements_without_test_evidence"][0]["requirement_id"],
+            "REQ-2",
+        )
+        self.assertEqual(
+            report["unknown_or_incomplete_evidence"]["unknown_requirements"][0][
+                "requirement_id"
+            ],
+            "REQ-2",
+        )
+        self.assertEqual(
+            report["unknown_or_incomplete_evidence"]["incomplete_analyzers"][0],
+            {"analyzer": "security", "status": "NOT_INSTALLED"},
+        )
+
+    def test_conflicting_evidence_lists_support_and_contradiction_ids(self) -> None:
+        contradictory = {
+            **self.evidence[0],
+            "evidence_id": "E-3",
+            "relationship": "CONTRADICTS",
+            "tool_finding": {"status": "FAILED"},
+        }
+        assessment = {
+            **self.assessments[0],
+            "status": "PARTIALLY_SATISFIED",
+            "contradicting_evidence_ids": ["E-3"],
+        }
+        report = generate_report(
+            [self.requirements[0]],
+            [self.evidence[0], contradictory],
+            [assessment],
+            self.metadata,
+        )
+
+        self.assertEqual(
+            report["conflicting_evidence"],
+            [
+                {
+                    "requirement_id": "REQ-1",
+                    "supporting_evidence_ids": ["E-1"],
+                    "contradicting_evidence_ids": ["E-3"],
+                }
+            ],
+        )
 
     def test_html_escapes_all_untrusted_content(self) -> None:
         requirements = [{"requirement_id": "<REQ>", "description": "<script>alert(1)</script>"}]
@@ -247,6 +347,43 @@ class ReportGeneratorTests(unittest.TestCase):
         self.assertIn(html.escape("<script>unsafe()</script>"), result)
         self.assertIn("status-unknown", result)
 
+    def test_html_report_displays_code_mapping_as_non_verdict_provenance(self) -> None:
+        result = generate_html_report(
+            self.requirements,
+            self.evidence,
+            self.assessments,
+            self.metadata,
+        )
+
+        self.assertIn("Requirement-to-code mapping", result)
+        self.assertIn("Keyword-matched AST locations", result)
+        self.assertIn("sort_orders (line 1)", result)
+
+    def test_html_report_contains_traceable_sections_and_print_styles(self) -> None:
+        result = generate_html_report(
+            self.requirements,
+            self.evidence,
+            self.assessments,
+            self.metadata,
+        )
+
+        for expected in (
+            "Original natural-language requirements",
+            "Overall analysis summary",
+            "Requirement verdict distribution",
+            "Functional test results",
+            "Static analysis findings",
+            "Security findings",
+            "Requirements without test evidence",
+            "Unknown or incomplete evidence",
+            "Conflicting evidence",
+            "Limitations",
+            "Recommended next actions",
+            "<details",
+            "@media print",
+        ):
+            self.assertIn(expected, result)
+
     def test_empty_requirements_and_evidence_are_valid(self) -> None:
         report = generate_report([], [], [], {})
         json_output = generate_json_report([], [], [], {})
@@ -254,7 +391,7 @@ class ReportGeneratorTests(unittest.TestCase):
 
         self.assertEqual(report["requirements"], [])
         self.assertEqual(json.loads(json_output)["requirements"], [])
-        self.assertIn("No requirements were supplied.", html_output)
+        self.assertIn("No atomic requirements were supplied.", html_output)
 
     def test_unmapped_evidence_is_visible_but_not_associated(self) -> None:
         evidence = [
