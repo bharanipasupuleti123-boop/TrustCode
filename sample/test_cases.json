@@ -1,0 +1,9 @@
+[
+  {
+    "test_id": "TEST-001",
+    "requirement_id": "REQ-001",
+    "function": "sort_orders",
+    "args": [[50, 100, 80]],
+    "expected": [100, 80, 50]
+  }
+]

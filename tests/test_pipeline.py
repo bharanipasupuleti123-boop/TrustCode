@@ -1,0 +1,319 @@
+"""Integration tests for the TrustCode verification pipeline."""
+
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from backend.verification.pipeline import run_pipeline
+
+
+class VerificationPipelineTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        self.root = Path(self.temp_dir.name)
+        self.source = self.root / "submission.py"
+        self.source.write_text(
+            "def sort_orders(orders):\n"
+            "    return sorted(orders, reverse=True)\n",
+            encoding="utf-8",
+        )
+        self.requirements = [
+            {
+                "requirement_id": "REQ-1",
+                "description": "Sort values in descending order.",
+            }
+        ]
+        self.test_cases = [
+            {
+                "test_id": "TEST-1",
+                "requirement_id": "REQ-1",
+                "function": "sort_orders",
+                "args": [[2, 5, 1]],
+                "expected": [5, 2, 1],
+            }
+        ]
+        self.config = {
+            "report_dir": str(self.root / "reports"),
+            "security_timeout": 1.0,
+            "project_id": "pipeline-test",
+        }
+
+    @staticmethod
+    def no_findings_security(source_file: Path, **kwargs: object) -> dict[str, object]:
+        return {
+            "status": "COMPLETED",
+            "finding_status": "NO_FINDINGS",
+            "source_tool": "Bandit",
+            "source_tool_version": "test-version",
+            "file": str(source_file),
+            "findings": [],
+            "error_message": None,
+            "warnings": [],
+        }
+
+    def test_runs_components_and_writes_json_and_html_reports(self) -> None:
+        with patch(
+            "backend.verification.pipeline.security_analyzer.analyze_source",
+            side_effect=self.no_findings_security,
+        ):
+            result = run_pipeline(
+                self.source,
+                self.requirements,
+                self.test_cases,
+                "RUN-1",
+                self.config,
+            )
+
+        self.assertEqual(result["run_id"], "RUN-1")
+        self.assertEqual(result["analyzer_summaries"]["functional"]["status"], "COMPLETED")
+        self.assertEqual(result["analyzer_summaries"]["static"]["status"], "COMPLETED")
+        self.assertEqual(result["analyzer_summaries"]["security"]["finding_status"], "NO_FINDINGS")
+        self.assertEqual(
+            result["raw_analyzer_results"]["functional"][0]["status"],
+            "PASSED",
+        )
+        self.assertEqual(
+            result["raw_analyzer_results"]["functional"][0]["run_id"],
+            result["run_id"],
+        )
+        self.assertEqual(result["requirement_assessments"][0]["status"], "SATISFIED")
+        self.assertTrue(Path(result["json_report_path"]).is_file())
+        self.assertTrue(Path(result["html_report_path"]).is_file())
+        report = json.loads(Path(result["json_report_path"]).read_text(encoding="utf-8"))
+        self.assertEqual(report["run_id"], "RUN-1")
+        self.assertEqual(report["project_id"], "pipeline-test")
+        self.assertEqual(report["requirements"][0]["status"], "SATISFIED")
+        self.assertEqual(result["errors"], [])
+
+    def test_security_failure_is_preserved_without_erasing_other_evidence(self) -> None:
+        security_error = {
+            "status": "NOT_INSTALLED",
+            "finding_status": "NOT_AVAILABLE",
+            "source_tool": "Bandit",
+            "source_tool_version": "unknown",
+            "file": str(self.source),
+            "findings": [],
+            "error_message": "Bandit unavailable",
+            "warnings": [],
+        }
+        with patch(
+            "backend.verification.pipeline.security_analyzer.analyze_source",
+            return_value=security_error,
+        ):
+            result = run_pipeline(
+                self.source,
+                self.requirements,
+                self.test_cases,
+                "RUN-SEC-ERROR",
+                self.config,
+            )
+
+        self.assertEqual(
+            result["analyzer_summaries"]["security"]["status"],
+            "NOT_INSTALLED",
+        )
+        self.assertEqual(
+            result["raw_analyzer_results"]["functional"][0]["status"],
+            "PASSED",
+        )
+        self.assertEqual(result["requirement_assessments"][0]["status"], "SATISFIED")
+        self.assertTrue(any("Bandit unavailable" in error for error in result["errors"]))
+        self.assertIsNotNone(result["json_report_path"])
+
+    def test_functional_mismatch_is_not_silently_converted_to_contradiction(self) -> None:
+        failing_case = [
+            {
+                **self.test_cases[0],
+                "expected": [1, 2, 5],
+            }
+        ]
+        with patch(
+            "backend.verification.pipeline.security_analyzer.analyze_source",
+            side_effect=self.no_findings_security,
+        ):
+            result = run_pipeline(
+                self.source,
+                self.requirements,
+                failing_case,
+                "RUN-FAIL",
+                self.config,
+            )
+
+        self.assertEqual(
+            result["raw_analyzer_results"]["functional"][0]["status"],
+            "FAILED",
+        )
+        self.assertEqual(result["requirement_assessments"][0]["status"], "UNKNOWN")
+        self.assertEqual(
+            result["requirement_assessments"][0]["contradicting_evidence_ids"],
+            [],
+        )
+
+    def test_explicitly_validated_functional_failure_contradicts_requirement(self) -> None:
+        failing_case = [
+            {
+                **self.test_cases[0],
+                "expected": [1, 2, 5],
+                "expected_behavior_valid": True,
+            }
+        ]
+        with patch(
+            "backend.verification.pipeline.security_analyzer.analyze_source",
+            side_effect=self.no_findings_security,
+        ):
+            result = run_pipeline(
+                self.source,
+                self.requirements,
+                failing_case,
+                "RUN-VALIDATED-FAIL",
+                self.config,
+            )
+
+        self.assertEqual(
+            result["raw_analyzer_results"]["functional"][0]["status"],
+            "FAILED",
+        )
+        self.assertTrue(
+            result["raw_analyzer_results"]["functional"][0]["expected_behavior_valid"],
+        )
+        self.assertEqual(
+            result["requirement_assessments"][0]["status"],
+            "NOT_SATISFIED",
+        )
+        self.assertEqual(
+            result["analyzer_summaries"]["functional"]["assertion_failure_count"],
+            1,
+        )
+
+    def test_unmapped_test_is_reported_as_warning_without_requirement_association(self) -> None:
+        unknown_mapping = [
+            {
+                **self.test_cases[0],
+                "requirement_id": "REQ-UNKNOWN",
+            }
+        ]
+        with patch(
+            "backend.verification.pipeline.security_analyzer.analyze_source",
+            side_effect=self.no_findings_security,
+        ):
+            result = run_pipeline(
+                self.source,
+                self.requirements,
+                unknown_mapping,
+                "RUN-UNKNOWN-MAPPING",
+                self.config,
+            )
+
+        self.assertEqual(result["requirement_assessments"][0]["status"], "UNKNOWN")
+        self.assertTrue(any("REQ-UNKNOWN" in warning for warning in result["warnings"]))
+        self.assertEqual(
+            result["normalized_evidence"][0]["requirement_id"],
+            "REQ-UNKNOWN",
+        )
+
+    def test_static_analyzer_failure_does_not_stop_functional_runner(self) -> None:
+        with (
+            patch(
+                "backend.verification.pipeline.static_analyzer.analyze_source",
+                side_effect=RuntimeError("static unavailable"),
+            ),
+            patch(
+                "backend.verification.pipeline.security_analyzer.analyze_source",
+                side_effect=self.no_findings_security,
+            ),
+        ):
+            result = run_pipeline(
+                self.source,
+                self.requirements,
+                self.test_cases,
+                "RUN-STATIC-ERROR",
+                self.config,
+            )
+
+        self.assertEqual(result["analyzer_summaries"]["static"]["status"], "FAILED")
+        self.assertEqual(
+            result["raw_analyzer_results"]["functional"][0]["status"],
+            "PASSED",
+        )
+        self.assertEqual(result["requirement_assessments"][0]["status"], "SATISFIED")
+        self.assertTrue(any("static unavailable" in error for error in result["errors"]))
+
+    def test_empty_requirements_and_cases_still_generate_reports(self) -> None:
+        with patch(
+            "backend.verification.pipeline.security_analyzer.analyze_source",
+            side_effect=self.no_findings_security,
+        ):
+            result = run_pipeline(
+                self.source,
+                [],
+                [],
+                "RUN-EMPTY",
+                self.config,
+            )
+
+        self.assertTrue(result["normalized_evidence"])
+        self.assertEqual(result["requirement_assessments"], [])
+        report = json.loads(Path(result["json_report_path"]).read_text(encoding="utf-8"))
+        self.assertEqual(report["requirements"], [])
+        self.assertTrue(report["unmapped_or_unassociated_evidence"])
+
+    def test_missing_source_is_reported_without_skipping_other_stages(self) -> None:
+        missing_source = self.root / "missing.py"
+        with patch(
+            "backend.verification.pipeline.security_analyzer.analyze_source",
+            return_value={
+                "status": "FAILED",
+                "finding_status": "NOT_AVAILABLE",
+                "source_tool": "Bandit",
+                "source_tool_version": "unknown",
+                "file": str(missing_source),
+                "findings": [],
+                "error_message": "Source file does not exist",
+                "warnings": [],
+            },
+        ):
+            result = run_pipeline(
+                missing_source,
+                self.requirements,
+                self.test_cases,
+                "RUN-MISSING-SOURCE",
+                self.config,
+            )
+
+        self.assertTrue(any("Source file is missing" in error for error in result["errors"]))
+        self.assertEqual(result["analyzer_summaries"]["functional"]["result_count"], 1)
+        self.assertEqual(result["analyzer_summaries"]["static"]["status"], "FAILED")
+        self.assertEqual(result["requirement_assessments"][0]["status"], "UNKNOWN")
+
+    def test_invalid_inputs_are_rejected_before_analyzers_run(self) -> None:
+        with patch(
+            "backend.verification.pipeline.test_runner.run_tests",
+        ) as runner:
+            with self.assertRaises(ValueError):
+                run_pipeline(
+                    self.source,
+                    [{"description": "missing ID"}],
+                    self.test_cases,
+                    "RUN-INVALID",
+                    self.config,
+                )
+        runner.assert_not_called()
+
+    def test_run_id_cannot_escape_report_directory(self) -> None:
+        with self.assertRaises(ValueError):
+            run_pipeline(
+                self.source,
+                self.requirements,
+                self.test_cases,
+                "..\\outside",
+                self.config,
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

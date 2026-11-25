@@ -1,0 +1,85 @@
+{
+  "report_schema_version": "1.0",
+  "project_id": "trustcode-example",
+  "run_id": "RUN-2026-001",
+  "run_datetime": "2026-11-25T10:00:00+05:30",
+  "run_metadata": {
+    "project_id": "trustcode-example",
+    "run_id": "RUN-2026-001",
+    "run_datetime": "2026-11-25T10:00:00+05:30",
+    "analyzer_statuses": {
+      "functional": "COMPLETED",
+      "static": "COMPLETED"
+    }
+  },
+  "requirements": [
+    {
+      "requirement_id": "REQ-001",
+      "description": "Orders are returned in descending price order.",
+      "status": "SATISFIED",
+      "supporting_evidence": [
+        {
+          "evidence_id": "EVD-1001",
+          "requirement_id": "REQ-001",
+          "evidence_type": "FUNCTIONAL",
+          "classification": "EVIDENCE",
+          "relationship": "SUPPORTS",
+          "source_tool": "TrustCode test runner",
+          "source_tool_version": null,
+          "finding": "Mapped test passed: expected [100, 80, 50], got [100, 80, 50].",
+          "file": "orders.py",
+          "function": "sort_orders",
+          "line_start": 8,
+          "line_end": 12,
+          "severity": null,
+          "confidence": "HIGH",
+          "run_id": "RUN-2026-001",
+          "tool_finding": {
+            "test_id": "TEST-001",
+            "status": "PASSED"
+          }
+        }
+      ],
+      "contradicting_evidence": [],
+      "partially_supporting_evidence": [],
+      "insufficient_evidence": [],
+      "functional_test_results": [
+        {
+          "evidence_id": "EVD-1001",
+          "requirement_id": "REQ-001",
+          "evidence_type": "FUNCTIONAL",
+          "classification": "EVIDENCE",
+          "relationship": "SUPPORTS",
+          "source_tool": "TrustCode test runner",
+          "source_tool_version": null,
+          "finding": "Mapped test passed: expected [100, 80, 50], got [100, 80, 50].",
+          "file": "orders.py",
+          "function": "sort_orders",
+          "line_start": 8,
+          "line_end": 12,
+          "severity": null,
+          "confidence": "HIGH",
+          "run_id": "RUN-2026-001",
+          "tool_finding": {
+            "test_id": "TEST-001",
+            "status": "PASSED"
+          }
+        }
+      ],
+      "static_analysis_findings": [],
+      "security_findings": [],
+      "semantic_findings": [],
+      "evidence_gaps": [],
+      "explanation": "The available evidence supports this requirement within the verified scope; this status is not proof of correctness. Evidence: EVD-1001: Mapped test passed: expected [100, 80, 50], got [100, 80, 50]..",
+      "fusion_explanation": "Mapped test passed.",
+      "recommended_developer_action": "Review coverage boundaries."
+    }
+  ],
+  "unmapped_or_unassociated_evidence": [],
+  "analyzer_statuses": {
+    "functional": "COMPLETED",
+    "static": "COMPLETED"
+  },
+  "trust_score": null,
+  "trust_score_note": "No agreed scoring implementation is available; no Trust Score is reported."
+}
