@@ -16,7 +16,13 @@ from evaluation.run_benchmark import (
     _read_dataset,
     run_benchmark,
 )
+from backend.verification.test_runner import execution_sandbox_status
 
+
+pytestmark_requires_sandbox = pytest.mark.skipif(
+    not execution_sandbox_status()["enabled"],
+    reason="Linux Bubblewrap sandbox is unavailable",
+)
 
 def test_multiclass_metrics_use_ground_truth_rows_and_prediction_columns() -> None:
     metrics = calculate_verdict_metrics(
@@ -97,6 +103,7 @@ def test_dataset_validation_rejects_unknown_requirement_references(
         _read_dataset(invalid)
 
 
+@pytestmark_requires_sandbox
 def test_configuration_outputs_use_real_pipeline_and_preserve_abstention() -> None:
     dataset, _ = _read_dataset(DEFAULT_DATASET)
     program = dataset["programs"][0]
@@ -111,6 +118,7 @@ def test_configuration_outputs_use_real_pipeline_and_preserve_abstention() -> No
     assert result["analyzer_summaries"]["mapping"]["status"] == "COMPLETED"
 
 
+@pytestmark_requires_sandbox
 def test_benchmark_writes_reproducible_tables_and_chart(tmp_path: Path) -> None:
     dataset, _ = _read_dataset(DEFAULT_DATASET)
     small_dataset = {

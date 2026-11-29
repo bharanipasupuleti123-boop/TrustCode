@@ -26,12 +26,12 @@ Example::
     )
 
 Submitted code is only executed by ``test_runner`` in its worker process;
-static analysis, fusion, and report generation do not execute it. The worker
-has a sanitized environment and OS resource/process limits where supported,
-but is not a secure sandbox: it still runs as the service account and can
-access host files and network resources. Bandit is an optional external
-executable and may be unavailable. The pipeline passes its run ID to the
-functional runner, so evidence and report files share the same run identifier.
+static analysis, fusion, and report generation do not execute it. Functional
+execution is enabled only when the runner can establish its supported
+OS-level sandbox; otherwise test cases are reported as ``NOT_RUN``. Bandit is
+an optional Python dependency and may be unavailable. The pipeline passes its
+run ID to the functional runner, so evidence and report files share the same
+run identifier.
 """
 
 from __future__ import annotations

@@ -3,9 +3,9 @@
 The report builder does not inspect or execute submitted Python. Evidence is
 associated to requirements only by explicit IDs already present in the
 supplied records. Explanations are generated from the supplied assessment
-status and evidence findings; arbitrary assessment prose is retained as
-``fusion_explanation`` but is not used as the report's evidence-backed
-explanation.
+status only when it agrees with the status derived from those evidence
+records; arbitrary assessment prose is retained as ``fusion_explanation`` but
+is not used as the report's evidence-backed explanation.
 """
 
 from __future__ import annotations
@@ -16,6 +16,8 @@ from collections.abc import Iterable, Mapping
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
+
+from backend.evidence.fusion import decide_status, evidence_relationship
 
 
 _RELATIONSHIP_FIELDS = {
@@ -140,11 +142,7 @@ def _evidence_explanation(
         for relationship in _RELATIONSHIP_FIELDS
     }
     for record in evidence:
-        relationship = _text(record.get("relationship"))
-        if relationship is not None:
-            relationship = relationship.upper()
-        if relationship not in _RELATIONSHIP_FIELDS:
-            relationship = "INSUFFICIENT"
+        relationship = evidence_relationship(record)
         grouped[relationship].append(_reference_label(record))
 
     if status == "UNKNOWN":
@@ -360,13 +358,11 @@ def _requirement_report(
         for relationship in _RELATIONSHIP_FIELDS
     }
     for evidence in selected:
-        relationship = _text(evidence.get("relationship"))
-        if relationship is not None:
-            relationship = relationship.upper()
-        field = _RELATIONSHIP_FIELDS.get(relationship or "", "insufficient_evidence")
+        relationship = evidence_relationship(evidence)
+        field = _RELATIONSHIP_FIELDS[relationship]
         relationship_evidence[field].append(_traceable_evidence(
             evidence,
-            relationship if relationship in _RELATIONSHIP_FIELDS else "INSUFFICIENT",
+            relationship,
         ))
 
     missing_references = sorted(
@@ -385,11 +381,7 @@ def _requirement_report(
         if evidence_type is None:
             continue
         category = _EVIDENCE_CATEGORIES.get(evidence_type.upper())
-        relationship = _text(evidence.get("relationship"))
-        if relationship is not None:
-            relationship = relationship.upper()
-        if relationship not in _RELATIONSHIP_FIELDS:
-            relationship = "INSUFFICIENT"
+        relationship = evidence_relationship(evidence)
         if category is not None:
             categories[category].append(_traceable_evidence(
                 evidence,
@@ -407,6 +399,15 @@ def _requirement_report(
         evidence_gaps.append(
             "No fusion assessment was supplied for this requirement."
         )
+    else:
+        evidence_status = decide_status(requirement, selected)
+        if status != evidence_status:
+            evidence_gaps.append(
+                f"Fusion assessment status {status} does not match the "
+                f"evidence-derived status {evidence_status}; the report leaves "
+                "this requirement UNKNOWN."
+            )
+            status = "UNKNOWN"
     if missing_references:
         evidence_gaps.append(
             "Assessment evidence IDs missing from supplied records: "
@@ -521,9 +522,7 @@ def generate_report(
     }
     traceable_evidence = []
     for evidence in evidence_items:
-        relationship = (_text(evidence.get("relationship")) or "INSUFFICIENT").upper()
-        if relationship not in _RELATIONSHIP_FIELDS:
-            relationship = "INSUFFICIENT"
+        relationship = evidence_relationship(evidence)
         traceable_evidence.append(_traceable_evidence(evidence, relationship))
 
     evidence_by_category = {

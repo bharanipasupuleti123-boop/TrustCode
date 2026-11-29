@@ -27,6 +27,7 @@ def _apply_resource_limits(timeout: float) -> None:
         ("RLIMIT_AS", 512 * 1024 * 1024),
         ("RLIMIT_FSIZE", 32 * 1024 * 1024),
         ("RLIMIT_NOFILE", 64),
+        ("RLIMIT_NPROC", 16),
         ("RLIMIT_CORE", 0),
     )
     for name, requested_limit in limits:

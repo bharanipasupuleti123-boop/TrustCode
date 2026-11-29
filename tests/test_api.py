@@ -11,6 +11,10 @@ import pytest
 
 from backend.api import app as api_module
 from backend.api.app import app
+from backend.verification import pipeline as pipeline_module
+from backend.verification import test_runner
+
+_SANDBOX_AVAILABLE = test_runner.execution_sandbox_status()["enabled"]
 
 
 def _client(
@@ -54,8 +58,11 @@ def test_health_endpoint_and_openapi_are_available() -> None:
     assert health.status_code == 200
     assert health.json()["status"] == "healthy"
     assert health.json()["pipeline"] == "available"
-    assert health.json()["code_execution"]["enabled"] is True
-    assert health.json()["code_execution"]["isolation"] == "unsandboxed-local-opt-in"
+    assert health.json()["authentication_required"] is (
+        api_module._API_TOKEN is not None
+    )
+    assert health.json()["code_execution"]["enabled"] is test_runner.execution_sandbox_status()["enabled"]
+    assert health.json()["code_execution"]["isolation"] == test_runner.execution_sandbox_status()["isolation"]
     assert "security_analyzer" in health.json()
     assert openapi.status_code == 200
     assert "/api/analyze" in openapi.json()["paths"]
@@ -65,18 +72,24 @@ def test_health_endpoint_and_openapi_are_available() -> None:
 def test_health_reports_execution_disabled_without_opt_in(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.delenv("TRUSTCODE_ALLOW_UNSANDBOXED_EXECUTION", raising=False)
+    monkeypatch.setattr(
+        api_module,
+        "execution_sandbox_status",
+        lambda: {
+            "enabled": False,
+            "isolation": "disabled-no-supported-sandbox",
+            "reason": "Bubblewrap is required for OS-isolated test execution.",
+        },
+    )
 
     response = _client().get("/api/health")
 
     assert response.status_code == 200
-    assert response.json()["code_execution"] == {
-        "enabled": False,
-        "isolation": "disabled-no-os-sandbox",
-    }
+    assert response.json()["code_execution"]["enabled"] is False
+    assert response.json()["code_execution"]["isolation"] == "disabled-no-supported-sandbox"
 
 
-def test_non_loopback_clients_cannot_call_api_even_with_unsandboxed_opt_in(
+def test_non_loopback_clients_cannot_call_api_even_with_legacy_execution_flag(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     unexpected_execution = Mock(
@@ -92,6 +105,81 @@ def test_non_loopback_clients_cannot_call_api_even_with_unsandboxed_opt_in(
     unexpected_execution.assert_not_called()
 
 
+def test_configured_bearer_token_protects_api_but_not_health(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    token = b"test-api-token-that-is-long-enough-123456"
+    run_verification = Mock(return_value={"status": "verified"})
+    monkeypatch.setattr(api_module, "_API_TOKEN", token)
+    monkeypatch.setattr(api_module, "_run_verification", run_verification)
+    client = _client()
+
+    health = client.get("/api/health")
+    preflight = client.options(
+        "/api/analyze",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "authorization,content-type",
+        },
+    )
+    unauthorized = client.post("/api/analyze", json=_request_body())
+    authorized = client.post(
+        "/api/analyze",
+        json=_request_body(),
+        headers={"Authorization": f"Bearer {token.decode('utf-8')}"},
+    )
+
+    assert health.status_code == 200
+    assert health.json()["authentication_required"] is True
+    assert preflight.status_code == 200
+    assert "authorization" in preflight.headers[
+        "access-control-allow-headers"
+    ].lower()
+    assert unauthorized.status_code == 401
+    assert unauthorized.json()["error"]["code"] == "authentication_required"
+    assert unauthorized.headers["www-authenticate"] == "Bearer"
+    assert authorized.status_code == 200
+    assert run_verification.call_count == 1
+
+
+def test_authentication_does_not_weaken_loopback_boundary(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run_verification = Mock(
+        side_effect=AssertionError("non-loopback clients must remain blocked"),
+    )
+    monkeypatch.setattr(api_module, "_API_TOKEN", b"test-api-token-that-is-long-enough-123456")
+    monkeypatch.setattr(api_module, "_run_verification", run_verification)
+
+    response = _client("203.0.113.10").post(
+        "/api/analyze",
+        json=_request_body(),
+        headers={"Authorization": "Bearer test-api-token-that-is-long-enough-123456"},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "local_api_only"
+    run_verification.assert_not_called()
+
+
+def test_api_does_not_enable_execution_from_legacy_unsandboxed_flag(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(api_module, "_REPORT_ROOT", tmp_path)
+    monkeypatch.setattr(test_runner.shutil, "which", lambda _: None)
+    monkeypatch.setenv("TRUSTCODE_ALLOW_UNSANDBOXED_EXECUTION", "1")
+
+    response = _client().post("/api/analyze", json=_request_body())
+
+    assert response.status_code == 200
+    result = response.json()
+    functional = result["raw_analyzer_results"]["functional"][0]
+    assert functional["status"] == "NOT_RUN"
+    assert "Execution disabled" in functional["error_message"]
+
+
 def test_non_loopback_clients_cannot_read_reports() -> None:
     response = _client("203.0.113.10").get(f"/api/reports/{'a' * 32}")
 
@@ -99,6 +187,7 @@ def test_non_loopback_clients_cannot_read_reports() -> None:
     assert response.json()["error"]["code"] == "local_api_only"
 
 
+@pytest.mark.skipif(not _SANDBOX_AVAILABLE, reason="Linux Bubblewrap sandbox is unavailable")
 def test_verify_runs_pipeline_and_all_report_analysis_endpoints(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -141,6 +230,60 @@ def test_verify_runs_pipeline_and_all_report_analysis_endpoints(
     assert str(tmp_path).replace("\\", "\\\\") not in json_download.text
 
 
+def test_api_distinguishes_unavailable_security_analysis_from_empty_scan(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(api_module, "_REPORT_ROOT", tmp_path)
+    unavailable = {
+        "status": "NOT_INSTALLED",
+        "finding_status": "NOT_AVAILABLE",
+        "source_tool": "Bandit",
+        "source_tool_version": "unknown",
+        "file": "submission.py",
+        "findings": [],
+        "error_message": "Bandit is not installed or its executable was not found.",
+        "warnings": [],
+    }
+    no_findings = {
+        **unavailable,
+        "status": "COMPLETED",
+        "finding_status": "NO_FINDINGS",
+        "source_tool_version": "1.9.4",
+        "error_message": None,
+    }
+    analyze_security = Mock(side_effect=[unavailable, no_findings])
+    monkeypatch.setattr(
+        pipeline_module.security_analyzer,
+        "analyze_source",
+        analyze_security,
+    )
+    client = _client()
+
+    unavailable_response = client.post("/api/analyze", json=_request_body())
+    empty_response = client.post("/api/analyze", json=_request_body())
+
+    assert unavailable_response.status_code == 200
+    unavailable_result = unavailable_response.json()
+    unavailable_summary = unavailable_result["analyzer_summaries"]["security"]
+    unavailable_raw = unavailable_result["raw_analyzer_results"]["security"]
+    assert unavailable_summary["status"] == "NOT_INSTALLED"
+    assert unavailable_summary["finding_status"] == "NOT_AVAILABLE"
+    assert unavailable_raw["finding_status"] == "NOT_AVAILABLE"
+    assert any("Bandit is not installed" in error for error in unavailable_result["errors"])
+
+    assert empty_response.status_code == 200
+    empty_result = empty_response.json()
+    empty_summary = empty_result["analyzer_summaries"]["security"]
+    empty_raw = empty_result["raw_analyzer_results"]["security"]
+    assert empty_summary["status"] == "COMPLETED"
+    assert empty_summary["finding_status"] == "NO_FINDINGS"
+    assert empty_raw["finding_status"] == "NO_FINDINGS"
+    assert not any("security:" in error for error in empty_result["errors"])
+    assert analyze_security.call_count == 2
+
+
+@pytest.mark.skipif(not _SANDBOX_AVAILABLE, reason="Linux Bubblewrap sandbox is unavailable")
 def test_analyze_explicit_scope_support_yields_partial_and_report_preserves_scope(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -193,6 +336,7 @@ def test_analyze_rejects_test_scope_not_declared_for_requirement() -> None:
     assert "declared scope" in response.json()["error"]["message"]
 
 
+@pytest.mark.skipif(not _SANDBOX_AVAILABLE, reason="Linux Bubblewrap sandbox is unavailable")
 def test_realistic_demo_runs_through_pipeline_and_returns_four_verdicts(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -246,6 +390,7 @@ def test_realistic_demo_runs_through_pipeline_and_returns_four_verdicts(
     ).text
 
 
+@pytest.mark.skipif(not _SANDBOX_AVAILABLE, reason="Linux Bubblewrap sandbox is unavailable")
 def test_report_records_failed_test_and_requirement_without_test_evidence(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -339,6 +484,23 @@ def test_request_validation_and_size_errors_are_structured() -> None:
     assert oversized_response.json()["error"]["code"] == "request_too_large"
 
 
+def test_whitespace_only_project_name_is_rejected_before_verification(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run_verification = Mock(
+        side_effect=AssertionError("invalid project names must not start analysis"),
+    )
+    monkeypatch.setattr(api_module, "_run_verification", run_verification)
+    body = _request_body()
+    body["project_name"] = " \t\n "
+
+    response = _client().post("/api/analyze", json=body)
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
+    assert run_verification.call_count == 0
+
+
 def test_unknown_or_invalid_report_and_analysis_ids_return_404() -> None:
     client = _client()
 
@@ -360,12 +522,13 @@ def test_cors_allows_frontend_development_origins(origin: str) -> None:
         headers={
             "Origin": origin,
             "Access-Control-Request-Method": "POST",
-            "Access-Control-Request-Headers": "content-type",
+            "Access-Control-Request-Headers": "authorization,content-type",
         },
     )
 
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == origin
+    assert "authorization" in response.headers["access-control-allow-headers"].lower()
 
 
 def test_unexpected_error_does_not_expose_exception_details(

@@ -1,15 +1,10 @@
-"""Run structured tests against submitted Python source in disposable workers.
-
-Workers are separate processes with bounded resources, sanitized environments,
-timeouts, and descendant cleanup. These controls are not a security sandbox:
-the worker still runs as the service account and may access its files and
-network unless the host supplies stronger OS isolation.
-"""
+"""Run structured tests in disposable, OS-isolated Linux workers."""
 
 from __future__ import annotations
 
 import json
 import math
+import ntpath
 import os
 import signal
 import shutil
@@ -25,10 +20,52 @@ from typing import Any
 
 
 _VALID_STATUSES = {"PASSED", "FAILED", "ERROR", "TIMEOUT", "NOT_RUN"}
-_UNSANDBOXED_EXECUTION_ENV = "TRUSTCODE_ALLOW_UNSANDBOXED_EXECUTION"
 _WINDOWS_CREATE_SUSPENDED = 0x00000004
 _WORKER_MEMORY_LIMIT_BYTES = 512 * 1024 * 1024
+_MAX_VERIFICATION_EXECUTION_SECONDS = 120.0
+# This path is a private tmpfs within Bubblewrap, not host temporary storage.
+_SANDBOX_TMPFS = "/tmp"  # nosec B108
 __test__ = False
+
+
+def _sandbox_runtime() -> tuple[str | None, str | None, str]:
+    if sys.platform != "linux":
+        return None, None, "OS-isolated execution is supported only on Linux."
+
+    bubblewrap = shutil.which("bwrap")
+    if bubblewrap is None:
+        return None, None, "Bubblewrap is required for OS-isolated test execution."
+
+    base_executable = Path(
+        getattr(sys, "_base_executable", sys.executable),
+    ).resolve()
+    if not base_executable.is_relative_to(Path("/usr")):
+        return (
+            None,
+            None,
+            "The active Python runtime is outside the read-only /usr sandbox mount.",
+        )
+    if Path(__file__).resolve().is_relative_to(Path("/usr")):
+        return (
+            None,
+            None,
+            "The TrustCode installation must be outside the read-only /usr sandbox mount.",
+        )
+    return bubblewrap, str(base_executable), ""
+
+
+def execution_sandbox_status() -> dict[str, Any]:
+    """Describe whether the host can execute tests inside the Linux sandbox."""
+    bubblewrap, _, reason = _sandbox_runtime()
+    return {
+        "enabled": bubblewrap is not None,
+        "isolation": (
+            "bubblewrap-private-filesystem-network-and-process-namespaces"
+            if bubblewrap is not None
+            else "disabled-no-supported-sandbox"
+        ),
+        "reason": reason or None,
+    }
 
 
 def _worker_environment(work_dir: Path) -> dict[str, str]:
@@ -341,7 +378,13 @@ def _terminate_process_tree(
         elif process.poll() is None:
             try:
                 result = subprocess.run(
-                    ["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                    [
+                        _windows_taskkill_executable(),
+                        "/PID",
+                        str(process.pid),
+                        "/T",
+                        "/F",
+                    ],
                     capture_output=True,
                     text=True,
                     timeout=5,
@@ -399,6 +442,106 @@ def _terminate_process_tree(
                 break
             time.sleep(0.01)
     return errors
+
+
+def _windows_taskkill_executable() -> str:
+    system_root = os.environ.get("SystemRoot", r"C:\Windows")
+    return ntpath.join(system_root, "System32", "taskkill.exe")
+
+
+def _bubblewrap_command(
+    bubblewrap: str,
+    python_executable: str,
+    worker_script: Path,
+    source_file: Path,
+    result_file: Path,
+    function: str,
+    timeout: float,
+) -> list[str]:
+    """Build an argument-only Bubblewrap command with no host home or network."""
+    command = [
+        bubblewrap,
+        "--unshare-user",
+        "--unshare-ipc",
+        "--unshare-pid",
+        "--unshare-net",
+        "--unshare-uts",
+        "--disable-userns",
+        "--cap-drop",
+        "ALL",
+        "--as-pid-1",
+        "--die-with-parent",
+        "--new-session",
+        "--ro-bind",
+        "/usr",
+        "/usr",
+    ]
+    for mount in (Path("/lib"), Path("/lib64")):
+        if not mount.exists():
+            continue
+        if mount.is_symlink():
+            target = os.readlink(mount)
+            command.extend(["--symlink", target, str(mount)])
+        else:
+            command.extend(["--ro-bind", str(mount), str(mount)])
+
+    loader_cache = Path("/etc/ld.so.cache")
+    if loader_cache.is_file():
+        command.extend(["--ro-bind", str(loader_cache), str(loader_cache)])
+
+    command.extend(
+        [
+            "--proc",
+            "/proc",
+            "--dev",
+            "/dev",
+            "--size",
+            "67108864",
+            "--tmpfs",
+            "/workspace",
+            "--size",
+            "16777216",
+            "--tmpfs",
+            _SANDBOX_TMPFS,
+            "--ro-bind",
+            str(source_file),
+            "/submission.py",
+            "--bind",
+            str(result_file),
+            "/result.json",
+            "--chdir",
+            "/workspace",
+            "--ro-bind",
+            str(worker_script),
+            "/worker.py",
+            "--clearenv",
+            "--setenv",
+            "HOME",
+            "/workspace",
+            "--setenv",
+            "TMPDIR",
+            _SANDBOX_TMPFS,
+            "--setenv",
+            "TMP",
+            _SANDBOX_TMPFS,
+            "--setenv",
+            "TEMP",
+            _SANDBOX_TMPFS,
+            "--setenv",
+            "PATH",
+            "/usr/bin",
+            "--",
+            python_executable,
+            "-I",
+            "-S",
+            "/worker.py",
+            "/submission.py",
+            function,
+            "/result.json",
+            str(timeout),
+        ],
+    )
+    return command
 
 
 def _validate_case(case: Any) -> tuple[dict[str, Any] | None, str | None]:
@@ -464,6 +607,10 @@ def _run_worker(
     timeout: float,
 ) -> tuple[str, Any, str | None, float]:
     """Return worker outcome, actual JSON value, error text, and elapsed time."""
+    bubblewrap, python_executable, sandbox_error = _sandbox_runtime()
+    if bubblewrap is None or python_executable is None:
+        return "NOT_RUN", None, sandbox_error, 0.0
+
     worker_script = Path(__file__).with_name("_test_worker.py").resolve()
     started_at = time.monotonic()
     timed_out = False
@@ -473,6 +620,7 @@ def _run_worker(
             isolated_source = Path(work_dir) / "submission.py"
             result_file = Path(work_dir) / "worker-result.json"
             shutil.copyfile(source_file, isolated_source)
+            result_file.touch()
 
             process: subprocess.Popen[bytes] | None = None
             windows_job: _WindowsProcessJob | None = None
@@ -486,15 +634,15 @@ def _run_worker(
                 else:
                     popen_options["start_new_session"] = True
                 process = subprocess.Popen(
-                    [
-                        sys.executable,
-                        "-I",
-                        str(worker_script),
-                        str(isolated_source),
+                    _bubblewrap_command(
+                        bubblewrap,
+                        python_executable,
+                        worker_script,
+                        isolated_source,
+                        result_file,
                         function,
-                        str(result_file),
-                        str(timeout),
-                    ],
+                        timeout,
+                    ),
                     cwd=work_dir,
                     stdin=subprocess.PIPE,
                     stdout=subprocess.DEVNULL,
@@ -683,6 +831,7 @@ def run_tests(
         raise ValueError("run_id must be a non-empty string when supplied.")
     run_id = run_id.strip() if run_id is not None else str(uuid.uuid4())
     results: list[dict[str, Any]] = []
+    execution_deadline = time.monotonic() + _MAX_VERIFICATION_EXECUTION_SECONDS
 
     for case in test_cases:
         valid_case, validation_error = _validate_case(case)
@@ -743,7 +892,26 @@ def run_tests(
             )
             continue
 
-        if os.environ.get(_UNSANDBOXED_EXECUTION_ENV) != "1":
+        bubblewrap, python_executable, sandbox_error = _sandbox_runtime()
+        if bubblewrap is None or python_executable is None:
+            results.append(
+                _result(
+                    test_id=valid_case["test_id"],
+                    requirement_id=valid_case["requirement_id"],
+                    status="NOT_RUN",
+                    expected_output=valid_case["expected"],
+                    error_message=f"Execution disabled: {sandbox_error}",
+                    source_file=source_display,
+                    run_id=run_id,
+                    expected_behavior_valid=valid_case["expected_behavior_valid"],
+                    function=valid_case["function"],
+                    sub_requirement_id=valid_case["sub_requirement_id"],
+                )
+            )
+            continue
+
+        remaining_budget = execution_deadline - time.monotonic()
+        if remaining_budget <= 0:
             results.append(
                 _result(
                     test_id=valid_case["test_id"],
@@ -751,10 +919,8 @@ def run_tests(
                     status="NOT_RUN",
                     expected_output=valid_case["expected"],
                     error_message=(
-                        "Execution disabled because no OS-level sandbox is "
-                        "configured. Set TRUSTCODE_ALLOW_UNSANDBOXED_EXECUTION=1 "
-                        "only for trusted local demo code; this does not sandbox "
-                        "submitted code."
+                        "Verification execution budget of "
+                        f"{_MAX_VERIFICATION_EXECUTION_SECONDS:g} seconds was exhausted."
                     ),
                     source_file=source_display,
                     run_id=run_id,
@@ -769,7 +935,7 @@ def run_tests(
             source_path,
             valid_case["function"],
             valid_case["args_json"],
-            float(timeout),
+            min(float(timeout), remaining_budget),
         )
         if status == "PASSED" and actual != valid_case["expected"]:
             status = "FAILED"

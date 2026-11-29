@@ -66,9 +66,17 @@ def split_sentences(text: str) -> List[str]:
         return []
     segments: List[str] = []
     buffer: List[str] = []
-    for char in text:
+    for index, char in enumerate(text):
         buffer.append(char)
         if char in _SENTENCE_TERMINATORS:
+            if (
+                char == "."
+                and index > 0
+                and index + 1 < len(text)
+                and text[index - 1].isalnum()
+                and text[index + 1].isalnum()
+            ):
+                continue
             segment = "".join(buffer).strip()
             if segment:
                 segments.append(segment)

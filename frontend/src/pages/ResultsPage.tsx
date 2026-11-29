@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertTriangle,
@@ -24,11 +25,13 @@ import {
 } from "../components";
 import { api } from "../api";
 import type {
+  AnalyzerFinding,
   Evidence,
   RequirementAssessment,
   TestResult,
   VerificationResult,
 } from "../types";
+import { downloadReportBlob } from "../reportFiles";
 
 export function ResultsPage({
   result,
@@ -37,6 +40,20 @@ export function ResultsPage({
   result: VerificationResult | null;
   error: string | null;
 }) {
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+
+  async function downloadJsonReport(reportId: string) {
+    setDownloadError(null);
+    try {
+      const blob = await api.reportJson(reportId);
+      downloadReportBlob(blob, `${reportId}.json`);
+    } catch (reason: unknown) {
+      setDownloadError(
+        reason instanceof Error ? reason.message : "JSON report download failed.",
+      );
+    }
+  }
+
   if (error) {
     return <div className="page-stack"><PageHeading eyebrow="RESULTS" title="Unable to load analysis" /><ErrorBanner message={error} /><Link className="button button-secondary" to="/reports">Go to report history</Link></div>;
   }
@@ -73,16 +90,17 @@ export function ResultsPage({
         description={`Run ${result.analysis_id} · Actual output from the TrustCode verification pipeline`}
         action={
           <div className="heading-button-row">
-            <a className="button button-secondary button-sm" href={api.reportJsonUrl(result.report_id)} download>
+            <button type="button" className="button button-secondary button-sm" onClick={() => void downloadJsonReport(result.report_id)}>
               <ArrowDownToLine size={15} /> JSON
-            </a>
-            <a className="button button-primary button-sm" href={api.reportHtmlUrl(result.report_id)} target="_blank" rel="noreferrer">
-              <FileText size={15} /> Open report
-            </a>
+            </button>
+            <Link className="button button-primary button-sm" to={`/reports/${encodeURIComponent(result.report_id)}`}>
+              <FileText size={15} /> View report
+            </Link>
           </div>
         }
       />
 
+      {downloadError && <ErrorBanner message={downloadError} />}
       {result.errors.length > 0 && (
         <div className="result-notices">
           {result.errors.map((message, index) => <ErrorBanner key={`${index}-${message}`} message={message} />)}
@@ -330,7 +348,11 @@ function TestResultRow({ test }: { test: TestResult }) {
   );
 }
 
-function EvidenceList({ findings }: { findings: Evidence[] }) {
+function EvidenceList({
+  findings,
+}: {
+  findings: Array<Evidence | AnalyzerFinding>;
+}) {
   return (
     <div className="evidence-list">
       {findings.map((item, index) => (

@@ -1,12 +1,5 @@
 """Unit tests for the requirement extractor."""
 
-import os
-import sys
-
-# Ensure the repository root (containing the ``backend`` package) is importable
-# regardless of the working directory in which pytest is invoked.
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
 from backend.requirements.extractor import (
     extract_keywords,
     extract_requirements,
@@ -36,6 +29,15 @@ class TestSplitSentences:
     def test_preserves_terminal_punctuation(self):
         assert split_sentences("Login exists?") == ["Login exists?"]
         assert split_sentences("Deploy quickly!") == ["Deploy quickly!"]
+
+    def test_does_not_split_decimal_values_or_dotted_filenames(self):
+        assert split_sentences(
+            "Use 3.14 as the threshold. Load config.json. Verify results."
+        ) == [
+            "Use 3.14 as the threshold.",
+            "Load config.json.",
+            "Verify results.",
+        ]
 
 
 class TestExtractRequirements:

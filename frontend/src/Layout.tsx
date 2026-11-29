@@ -12,7 +12,7 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
-import type { HealthStatus } from "./api";
+import { api, type HealthStatus } from "./api";
 
 const navigation = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
@@ -23,13 +23,18 @@ const navigation = [
 export function Layout({
   health,
   healthError,
+  notice,
+  onApiTokenChange,
   children,
 }: {
   health: HealthStatus | null;
   healthError: string | null;
+  notice?: string | null;
+  onApiTokenChange: (token: string) => void;
   children: ReactNode;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [apiToken, setApiToken] = useState("");
   const location = useLocation();
 
   return (
@@ -101,11 +106,32 @@ export function Layout({
             </div>
             <p>
               {health
-                ? `Pipeline ready · ${health.security_analyzer.available ? "Security scan available" : "Security scan unavailable"} · ${health.code_execution.enabled ? "unsandboxed test execution enabled" : "test execution disabled (no sandbox)"}`
+                ? `Pipeline ready · ${health.security_analyzer.available ? "Security scan available" : "Security scan unavailable"} · ${health.code_execution.enabled ? "OS-isolated test execution available" : "test execution disabled (no supported sandbox)"}`
                 : healthError ?? "Checking backend availability"}
             </p>
+            {health?.authentication_required && (
+              <form
+                className="api-token-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  onApiTokenChange(apiToken);
+                }}
+              >
+                <label htmlFor="api-access-token">API bearer token</label>
+                <input
+                  id="api-access-token"
+                  type="password"
+                  autoComplete="off"
+                  value={apiToken}
+                  onChange={(event) => setApiToken(event.target.value)}
+                  placeholder="Enter token for this session"
+                />
+                <button type="submit">Apply token</button>
+                <small>Held in memory only; requests validate the token.</small>
+              </form>
+            )}
             {healthError && (
-              <a href={`${import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000"}/docs`} target="_blank" rel="noreferrer">
+              <a href={`${api.baseUrl}/docs`} target="_blank" rel="noreferrer">
                 Open API docs <ChevronRight size={13} />
               </a>
             )}
@@ -145,6 +171,12 @@ export function Layout({
           </div>
         </header>
         <main className="page-content">
+          {notice && (
+            <div className="warning-banner" role="status">
+              <ShieldCheck size={17} />
+              <div>{notice}</div>
+            </div>
+          )}
           {children}
         </main>
         <footer className="app-footer">

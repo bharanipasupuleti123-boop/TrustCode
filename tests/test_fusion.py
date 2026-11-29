@@ -238,6 +238,47 @@ class EvidenceFusionTests(unittest.TestCase):
             ["E-INVALID-FAIL"],
         )
 
+    def test_functional_failure_cannot_be_labelled_as_support(self) -> None:
+        assessment = assess_requirements(
+            [self.requirement()],
+            [
+                self.evidence(
+                    "E-FAILED-SUPPORT",
+                    "SUPPORTS",
+                    tool_finding={
+                        "status": "FAILED",
+                        "expected_behavior_valid": True,
+                    },
+                )
+            ],
+        )[0]
+
+        self.assertEqual(assessment["status"], "UNKNOWN")
+        self.assertEqual(assessment["supporting_evidence_ids"], [])
+        self.assertEqual(
+            assessment["insufficient_evidence_ids"],
+            ["E-FAILED-SUPPORT"],
+        )
+
+    def test_functional_success_cannot_be_labelled_as_contradiction(self) -> None:
+        assessment = assess_requirements(
+            [self.requirement()],
+            [
+                self.evidence(
+                    "E-PASSED-CONTRADICTION",
+                    "CONTRADICTS",
+                    tool_finding={"status": "PASSED"},
+                )
+            ],
+        )[0]
+
+        self.assertEqual(assessment["status"], "UNKNOWN")
+        self.assertEqual(assessment["contradicting_evidence_ids"], [])
+        self.assertEqual(
+            assessment["insufficient_evidence_ids"],
+            ["E-PASSED-CONTRADICTION"],
+        )
+
     def test_evidence_for_one_requirement_never_compensates_for_another(self) -> None:
         assessments = assess_requirements(
             [

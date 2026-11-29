@@ -15,14 +15,19 @@ export function readHistory(): AnalysisHistoryItem[] {
   }
 }
 
-export function saveHistoryItem(item: AnalysisHistoryItem): void {
-  const history = readHistory().filter(
-    (existing) => existing.analysisId !== item.analysisId,
-  );
-  localStorage.setItem(
-    STORAGE_KEY,
-    JSON.stringify([item, ...history].slice(0, MAX_HISTORY)),
-  );
+export function saveHistoryItem(item: AnalysisHistoryItem): boolean {
+  try {
+    const history = readHistory().filter(
+      (existing) => existing.analysisId !== item.analysisId,
+    );
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify([item, ...history].slice(0, MAX_HISTORY)),
+    );
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function isHistoryItem(value: unknown): value is AnalysisHistoryItem {

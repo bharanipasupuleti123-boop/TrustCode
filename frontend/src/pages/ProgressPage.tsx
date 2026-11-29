@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
@@ -31,16 +32,28 @@ export function ProgressPage({
   isRunning,
   error,
   startedAt,
+  hasResult,
   onRetry,
   onOpenResult,
 }: {
   isRunning: boolean;
   error: string | null;
   startedAt: number | null;
+  hasResult: boolean;
   onRetry: () => void;
   onOpenResult: () => void;
 }) {
-  const elapsed = startedAt ? Math.max(0, Math.round((Date.now() - startedAt) / 1000)) : 0;
+  const [now, setNow] = useState(Date.now());
+
+  useEffect(() => {
+    if (!isRunning || startedAt === null) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [isRunning, startedAt]);
+
+  const elapsed =
+    startedAt === null ? 0 : Math.max(0, Math.round((now - startedAt) / 1000));
 
   return (
     <div className="page-stack">
@@ -114,7 +127,7 @@ export function ProgressPage({
           Try again
         </button>
       )}
-      {!isRunning && !error && (
+      {!isRunning && !error && hasResult && (
         <button className="button button-secondary" type="button" onClick={onOpenResult}>
           <FileCheck2 size={16} /> View completed result
         </button>

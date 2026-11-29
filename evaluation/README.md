@@ -12,14 +12,13 @@ From the repository root, install the backend dependencies if needed and run:
 
 ```powershell
 python -m pip install -r evaluation/requirements-evaluation.txt
-$env:TRUSTCODE_ALLOW_UNSANDBOXED_EXECUTION = "1"
 python -m evaluation.run_benchmark
 ```
 
-The benchmark runs only its curated, benign source fixtures. The environment
-setting explicitly opts into unsandboxed worker execution and must not be used
-for untrusted programs. Clear it after running with
-`Remove-Item Env:TRUSTCODE_ALLOW_UNSANDBOXED_EXECUTION`.
+Functional benchmark cases execute only on Linux hosts with Bubblewrap
+(`bwrap`) installed and a Python runtime under `/usr`. On unsupported hosts,
+functional results are honestly reported as `NOT_RUN`; no setting can enable
+unsandboxed execution.
 
 The evaluation requirements pin the directly used backend tools to the
 versions observed in the checked-in run. They include the repository's base

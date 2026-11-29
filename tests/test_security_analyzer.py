@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -50,6 +51,22 @@ class SecurityAnalyzerTests(unittest.TestCase):
         ) as run:
             result = analyze_source(self.source_file)
         self.assertEqual(run.call_count, 2)
+        self.assertEqual(
+            run.call_args_list[0].args[0],
+            [sys.executable, "-m", "bandit", "--version"],
+        )
+        self.assertEqual(
+            run.call_args_list[1].args[0],
+            [
+                sys.executable,
+                "-m",
+                "bandit",
+                "-f",
+                "json",
+                "-q",
+                str(self.source_file.resolve()),
+            ],
+        )
         self.assertEqual(run.call_args_list[0].kwargs["timeout"], 30.0)
         self.assertEqual(run.call_args_list[1].kwargs["timeout"], 30.0)
         return result
@@ -127,6 +144,36 @@ class SecurityAnalyzerTests(unittest.TestCase):
         self.assertEqual(result["status"], "NOT_INSTALLED")
         self.assertEqual(result["finding_status"], "NOT_AVAILABLE")
         self.assertEqual(result["findings"], [])
+        self.assertIn("Bandit is not installed", result["error_message"])
+
+    def test_missing_bandit_module_from_python_has_clear_diagnostic(self) -> None:
+        with patch(
+            "backend.verification.security_analyzer.subprocess.run",
+            return_value=self.completed(
+                stderr="C:\\python\\python.exe: No module named bandit\n",
+                returncode=1,
+            ),
+        ) as run:
+            result = analyze_source(self.source_file)
+
+        run.assert_called_once()
+        self.assertEqual(result["status"], "NOT_INSTALLED")
+        self.assertEqual(result["finding_status"], "NOT_AVAILABLE")
+        self.assertIn("No module named bandit", result["error_message"])
+
+    def test_bandit_execution_failure_is_reported(self) -> None:
+        with patch(
+            "backend.verification.security_analyzer.subprocess.run",
+            side_effect=[
+                self.completed(stdout="bandit 1.8.6\n"),
+                OSError("permission denied"),
+            ],
+        ):
+            result = analyze_source(self.source_file)
+
+        self.assertEqual(result["status"], "FAILED")
+        self.assertEqual(result["finding_status"], "NOT_AVAILABLE")
+        self.assertIn("Could not run Bandit: OSError: permission denied", result["error_message"])
 
     def test_failed_or_malformed_analyzer_output_is_not_silenced(self) -> None:
         result = self.run_with_outputs(

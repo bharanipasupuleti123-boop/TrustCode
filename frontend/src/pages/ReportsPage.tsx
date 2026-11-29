@@ -17,6 +17,7 @@ import {
   Panel,
   StatusBadge,
 } from "../components";
+import { downloadReportBlob } from "../reportFiles";
 import type { AnalysisHistoryItem, ReportDocument } from "../types";
 
 export function ReportsPage({
@@ -24,29 +25,46 @@ export function ReportsPage({
   selectedReportId,
   projectName,
   analysisId,
+  authenticationRevision,
 }: {
   history: AnalysisHistoryItem[];
   selectedReportId?: string;
   projectName?: string;
   analysisId?: string;
+  authenticationRevision: number;
 }) {
   const [report, setReport] = useState<ReportDocument | null>(null);
+  const [htmlReport, setHtmlReport] = useState<string | null>(null);
+  const [htmlReportUrl, setHtmlReportUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const selectedHistory = history.find((item) => item.reportId === selectedReportId);
 
   useEffect(() => {
     if (!selectedReportId) {
       setReport(null);
+      setHtmlReport(null);
       setError(null);
+      setLoading(false);
       return;
     }
     let active = true;
     setLoading(true);
     setError(null);
-    void api.report(selectedReportId).then(
-      (value) => {
-        if (active) setReport(value);
+    setReport(null);
+    setHtmlReport(null);
+    setDownloadError(null);
+    void Promise.all([
+      api.report(selectedReportId),
+      api.reportHtml(selectedReportId),
+    ]).then(
+      ([value, html]) => {
+        if (active) {
+          setReport(value);
+          setHtmlReport(html);
+          setError(null);
+        }
       },
       (reason: unknown) => {
         if (active) {
@@ -60,7 +78,31 @@ export function ReportsPage({
     return () => {
       active = false;
     };
-  }, [selectedReportId]);
+  }, [selectedReportId, authenticationRevision]);
+
+  useEffect(() => {
+    if (htmlReport === null) {
+      setHtmlReportUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(
+      new Blob([htmlReport], { type: "text/html" }),
+    );
+    setHtmlReportUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [htmlReport]);
+
+  async function downloadJsonReport(reportId: string) {
+    setDownloadError(null);
+    try {
+      const blob = await api.reportJson(reportId);
+      downloadReportBlob(blob, `${reportId}.json`);
+    } catch (reason: unknown) {
+      setDownloadError(
+        reason instanceof Error ? reason.message : "JSON report download failed.",
+      );
+    }
+  }
 
   return (
     <div className="page-stack">
@@ -71,8 +113,10 @@ export function ReportsPage({
         action={
           selectedReportId && report ? (
             <div className="heading-button-row">
-              <a className="button button-secondary button-sm" href={api.reportJsonUrl(selectedReportId)} download><ArrowDownToLine size={15} /> Download JSON</a>
-              <a className="button button-primary button-sm" href={api.reportHtmlUrl(selectedReportId)} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Open HTML</a>
+              <button type="button" className="button button-secondary button-sm" onClick={() => void downloadJsonReport(selectedReportId)}><ArrowDownToLine size={15} /> Download JSON</button>
+              {htmlReportUrl && (
+                <a className="button button-primary button-sm" href={htmlReportUrl} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Open HTML</a>
+              )}
             </div>
           ) : undefined
         }
@@ -80,6 +124,7 @@ export function ReportsPage({
 
       {selectedReportId ? (
         <div className="report-view">
+          {downloadError && <ErrorBanner message={downloadError} />}
           {error && (
             <Panel title="Report unavailable">
               <ErrorBanner
@@ -220,7 +265,7 @@ export function ReportsPage({
               <iframe
                 className="report-iframe"
                 title="TrustCode HTML verification report"
-                src={api.reportHtmlUrl(selectedReportId)}
+                src={htmlReportUrl ?? undefined}
                 sandbox=""
               />
             </Panel>
@@ -247,7 +292,7 @@ export function ReportsPage({
                   <div className="report-history-info"><strong>{item.projectName}</strong><span>{formatDate(item.createdAt)} · {item.requirementCount} requirement{item.requirementCount === 1 ? "" : "s"} · Run {item.reportId.slice(0, 8)}</span></div>
                   <StatusBadge status={item.status} small />
                   <Link className="button button-secondary button-sm report-open" to={`/reports/${item.reportId}`}><FolderOpen size={14} /> Open</Link>
-                  <a className="icon-button report-download" href={api.reportJsonUrl(item.reportId)} download aria-label={`Download JSON report for ${item.projectName}`}><ArrowDownToLine size={16} /></a>
+                  <button type="button" className="icon-button report-download" onClick={() => void downloadJsonReport(item.reportId)} aria-label={`Download JSON report for ${item.projectName}`}><ArrowDownToLine size={16} /></button>
                 </div>
               ))}
             </div>

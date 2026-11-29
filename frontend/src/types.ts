@@ -13,7 +13,9 @@ export interface TestResult {
   actual_output: unknown;
   error_message: string | null;
   execution_duration_seconds: number;
-  function?: string;
+  source_file: string;
+  run_id: string;
+  function?: string | null;
   expected_behavior_valid?: boolean | null;
 }
 
@@ -44,15 +46,24 @@ export interface Evidence {
   requirement_id: string | null;
   evidence_type: string;
   source_tool: string | null;
+  source_tool_version?: string;
   finding: string | null;
   relationship: string;
   file: string | null;
+  function?: string | null;
   line_start: number | null;
   line_end: number | null;
   severity: string | null;
   confidence?: string | null;
   sub_requirement_id?: string | null;
+  test_id?: string | null;
   tool_finding?: Record<string, unknown>;
+}
+
+export interface AnalyzerFinding extends Omit<Evidence, "evidence_id"> {
+  evidence_id?: string;
+  rule_id?: string;
+  code_snippet?: string | null;
 }
 
 export interface RequirementAssessment {
@@ -94,11 +105,11 @@ export interface VerificationResult {
   analyzer_summaries: Record<string, AnalyzerSummary>;
   raw_analyzer_results: {
     functional: TestResult[];
-    static: Evidence[];
+    static: AnalyzerFinding[];
     security: {
       status: string;
       finding_status: string;
-      findings: Evidence[];
+      findings: AnalyzerFinding[];
       error_message?: string | null;
       warnings?: string[];
     };

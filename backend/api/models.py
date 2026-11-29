@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class TestCaseRequest(BaseModel):
@@ -41,3 +41,11 @@ class VerifyRequest(BaseModel):
     test_cases: list[TestCaseRequest] = Field(default_factory=list, max_length=500)
     requirement_scopes: dict[str, list[str]] = Field(default_factory=dict, max_length=100)
     configuration: VerificationConfig = Field(default_factory=VerificationConfig)
+
+    @field_validator("project_name")
+    @classmethod
+    def project_name_must_not_be_blank(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("project_name must not be blank.")
+        return normalized

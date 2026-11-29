@@ -166,22 +166,92 @@ class ReportGeneratorTests(unittest.TestCase):
         self.assertIn("Test passed for [9, 4].", first["explanation"])
         self.assertEqual(first["fusion_explanation"], "Unsubstantiated success claim.")
 
-    def test_assessment_status_without_matching_relationship_is_not_claimed_as_fact(self) -> None:
+    def test_functional_failure_cannot_substantiate_support_assessment(self) -> None:
+        evidence = [
+            {
+                **self.evidence[0],
+                "tool_finding": {
+                    "status": "FAILED",
+                    "expected_behavior_valid": True,
+                },
+            }
+        ]
         report = generate_report(
-            [self.requirements[0]],
-            [
-                {
-                    **self.evidence[0],
-                    "relationship": "INSUFFICIENT",
-                }
-            ],
-            [self.assessments[0]],
-            self.metadata,
+            [self.requirements[0]], evidence, [self.assessments[0]], self.metadata
+        )
+        requirement = report["requirements"][0]
+
+        self.assertEqual(requirement["status"], "UNKNOWN")
+        self.assertEqual(requirement["supporting_evidence"], [])
+        self.assertEqual(requirement["insufficient_evidence"][0]["evidence_id"], "E-1")
+        self.assertTrue(
+            any(
+                "does not match the evidence-derived status" in gap
+                for gap in requirement["evidence_gaps"]
+            )
         )
 
-        explanation = report["requirements"][0]["explanation"]
-        self.assertIn("no evidence record with relationship SUPPORTS", explanation)
-        self.assertIn("E-1", explanation)
+        json_report = json.loads(
+            generate_json_report(
+                [self.requirements[0]], evidence, [self.assessments[0]], self.metadata
+            )
+        )
+        html_report = generate_html_report(
+            [self.requirements[0]], evidence, [self.assessments[0]], self.metadata
+        )
+        self.assertEqual(json_report["requirements"][0]["status"], "UNKNOWN")
+        self.assertIn('<span class="badge status-unknown">UNKNOWN</span>', html_report)
+
+    def test_evidence_without_id_cannot_support_a_forged_assessment(self) -> None:
+        evidence = [
+            {
+                key: value
+                for key, value in self.evidence[0].items()
+                if key != "evidence_id"
+            }
+        ]
+        report = generate_report(
+            [self.requirements[0]], evidence, [self.assessments[0]], self.metadata
+        )
+        requirement = report["requirements"][0]
+
+        self.assertEqual(requirement["status"], "UNKNOWN")
+        self.assertEqual(requirement["supporting_evidence"], [])
+        self.assertEqual(requirement["insufficient_evidence"][0]["evidence_id"], None)
+
+    def test_distinct_declared_subscopes_preserve_partial_verdict(self) -> None:
+        requirement = {
+            **self.requirements[0],
+            "sub_requirements": ["ascending", "descending"],
+        }
+        supporting = {
+            **self.evidence[0],
+            "sub_requirement_id": "ascending",
+        }
+        contradicting = {
+            **self.evidence[0],
+            "evidence_id": "E-3",
+            "relationship": "CONTRADICTS",
+            "sub_requirement_id": "descending",
+            "tool_finding": {
+                "status": "FAILED",
+                "expected_behavior_valid": True,
+            },
+        }
+        assessment = {
+            **self.assessments[0],
+            "status": "PARTIALLY_SATISFIED",
+            "supporting_evidence_ids": ["E-1"],
+            "contradicting_evidence_ids": ["E-3"],
+        }
+
+        report = generate_report(
+            [requirement],
+            [supporting, contradicting],
+            [assessment],
+            self.metadata,
+        )
+        self.assertEqual(report["requirements"][0]["status"], "PARTIALLY_SATISFIED")
 
     def test_missing_evidence_and_missing_assessment_remain_unknown(self) -> None:
         report = generate_report(
@@ -284,7 +354,10 @@ class ReportGeneratorTests(unittest.TestCase):
             **self.evidence[0],
             "evidence_id": "E-3",
             "relationship": "CONTRADICTS",
-            "tool_finding": {"status": "FAILED"},
+            "tool_finding": {
+                "status": "FAILED",
+                "expected_behavior_valid": True,
+            },
         }
         assessment = {
             **self.assessments[0],
@@ -308,6 +381,7 @@ class ReportGeneratorTests(unittest.TestCase):
                 }
             ],
         )
+        self.assertEqual(report["requirements"][0]["status"], "UNKNOWN")
 
     def test_html_escapes_all_untrusted_content(self) -> None:
         requirements = [{"requirement_id": "<REQ>", "description": "<script>alert(1)</script>"}]

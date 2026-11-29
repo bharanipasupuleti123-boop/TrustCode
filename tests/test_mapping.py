@@ -1,10 +1,6 @@
 """Unit tests for the AST mapper and test-case mapper."""
 
 import json
-import os
-import sys
-
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from backend.mapping.ast_mapper import (
     extract_code_locations,
@@ -146,6 +142,7 @@ class TestTestMapperLoading:
         cases = load_test_cases(payload)
         assert len(cases) == 1
         assert cases[0].requirement_ids == []
+        assert cases[0].requirement_ids_declared is False
 
     def test_load_accepts_single_requirement_id(self):
         payload = '[{"id":"T1","name":"x","requirement_id":"REQ-003"}]'
@@ -161,6 +158,14 @@ class TestTestMapperLoading:
 
         with pytest.raises(json.JSONDecodeError):
             load_test_cases("not json {")
+
+    def test_malformed_test_case_shapes_raise_clear_errors(self):
+        import pytest
+
+        with pytest.raises(ValueError, match="must be an array"):
+            load_test_cases('{"test_cases":"not-an-array"}')
+        with pytest.raises(ValueError, match="Every JSON test case must be an object"):
+            load_test_cases('[{"id":"T1"}, "not-an-object"]')
 
 
 class TestTestMapperCoverage:
@@ -217,3 +222,42 @@ class TestTestMapperCoverage:
         payload = json.dumps([{"id": "T1", "name": "Calculate the total price"}])
         report = map_tests_to_requirements(load_test_cases(payload), requirements)
         assert report["covered_requirement_ids"] == ["REQ-001"]
+
+    def test_invalid_explicit_mapping_does_not_fall_back_to_free_form(self):
+        requirements = extract_requirements(
+            "Calculate the total price. Apply the final discount."
+        )
+        payload = json.dumps(
+            [
+                {
+                    "id": "T1",
+                    "name": "Apply the final discount",
+                    "requirement_ids": ["REQ-999"],
+                }
+            ]
+        )
+
+        report = map_tests_to_requirements(load_test_cases(payload), requirements)
+
+        assert report["tests_to_requirements"]["T1"] == []
+        assert report["covered_requirement_ids"] == []
+        assert report["uncovered_requirement_ids"] == ["REQ-001", "REQ-002"]
+
+    def test_empty_explicit_mapping_does_not_fall_back_to_free_form(self):
+        requirements = extract_requirements("Apply the final discount.")
+        cases = load_test_cases(
+            json.dumps(
+                [
+                    {
+                        "id": "T1",
+                        "name": "Apply the final discount",
+                        "requirement_ids": [],
+                    }
+                ]
+            )
+        )
+
+        report = map_tests_to_requirements(cases, requirements)
+
+        assert report["tests_to_requirements"]["T1"] == []
+        assert report["uncovered_requirement_ids"] == ["REQ-001"]

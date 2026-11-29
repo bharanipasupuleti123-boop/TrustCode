@@ -100,8 +100,8 @@ export function DashboardPage({
               ? "Backend health unavailable"
               : `${health.security_analyzer.available ? "Security analyzer available" : "Security analyzer unavailable"} · ${
                   health.code_execution.enabled
-                    ? "unsandboxed test execution enabled"
-                    : "test execution disabled (no sandbox)"
+                    ? "OS-isolated test execution available"
+                    : "test execution disabled (no supported sandbox)"
                 }`
           }
           tone={health ? "violet" : "slate"}

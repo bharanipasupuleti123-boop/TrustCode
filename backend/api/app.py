@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import hmac
 import importlib.util
 import ipaddress
 import json
@@ -29,12 +30,21 @@ from backend.reports.report_generator import (
     generate_json_report,
 )
 from backend.verification.pipeline import run_pipeline
+from backend.verification.test_runner import execution_sandbox_status
 
 
 _LOGGER = logging.getLogger(__name__)
 _MAX_REQUEST_BYTES = 2_500_000
 _MAX_ANALYSES = 500
 _REPORT_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
+_API_TOKEN: bytes | None = None
+if "TRUSTCODE_API_TOKEN" in os.environ:
+    _configured_token = os.environ["TRUSTCODE_API_TOKEN"].strip()
+    if len(_configured_token) < 32:
+        raise RuntimeError(
+            "TRUSTCODE_API_TOKEN must contain at least 32 non-whitespace characters.",
+        )
+    _API_TOKEN = _configured_token.encode("utf-8")
 _REPORT_ROOT = Path(
     os.environ.get(
         "TRUSTCODE_REPORT_DIR",
@@ -131,22 +141,43 @@ app.add_middleware(
     allow_origins=_cors_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 
 @app.middleware("http")
 async def require_loopback_api_access(request: Request, call_next: Any) -> Any:
-    if request.url.path.startswith("/api/") and not _is_loopback_request(request):
-        return JSONResponse(
-            status_code=403,
-            content={
-                "error": {
-                    "code": "local_api_only",
-                    "message": "TrustCode API endpoints accept loopback clients only.",
+    if request.url.path.startswith("/api/") and request.method != "OPTIONS":
+        if not _is_loopback_request(request):
+            return JSONResponse(
+                status_code=403,
+                content={
+                    "error": {
+                        "code": "local_api_only",
+                        "message": "TrustCode API endpoints accept loopback clients only.",
+                    },
                 },
-            },
-        )
+            )
+        if _API_TOKEN is not None and request.url.path != "/api/health":
+            scheme, separator, token = request.headers.get(
+                "authorization",
+                "",
+            ).partition(" ")
+            if (
+                separator != " "
+                or scheme.lower() != "bearer"
+                or not hmac.compare_digest(token.encode("utf-8"), _API_TOKEN)
+            ):
+                return JSONResponse(
+                    status_code=401,
+                    content={
+                        "error": {
+                            "code": "authentication_required",
+                            "message": "A valid bearer token is required.",
+                        },
+                    },
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
     return await call_next(request)
 
 
@@ -374,17 +405,12 @@ def health() -> dict[str, Any]:
         bandit_available = importlib.util.find_spec("bandit") is not None
     except (ImportError, ValueError):
         bandit_available = False
+    code_execution = execution_sandbox_status()
     return {
         "status": "healthy",
         "pipeline": "available",
-        "code_execution": {
-            "enabled": os.environ.get("TRUSTCODE_ALLOW_UNSANDBOXED_EXECUTION") == "1",
-            "isolation": (
-                "unsandboxed-local-opt-in"
-                if os.environ.get("TRUSTCODE_ALLOW_UNSANDBOXED_EXECUTION") == "1"
-                else "disabled-no-os-sandbox"
-            ),
-        },
+        "authentication_required": _API_TOKEN is not None,
+        "code_execution": code_execution,
         "security_analyzer": {
             "name": "Bandit",
             "available": bandit_available,

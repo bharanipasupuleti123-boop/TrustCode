@@ -26,6 +26,8 @@ export default function App() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
   const [history, setHistory] = useState<AnalysisHistoryItem[]>(readHistory);
+  const [historyWarning, setHistoryWarning] = useState<string | null>(null);
+  const [authenticationRevision, setAuthenticationRevision] = useState(0);
   const [running, setRunning] = useState(false);
   const [progressError, setProgressError] = useState<string | null>(null);
   const [activeResult, setActiveResult] = useState<VerificationResult | null>(null);
@@ -60,35 +62,6 @@ export default function App() {
     };
   }, []);
 
-  async function submitVerification(payload: VerifyPayload) {
-    setRunning(true);
-    setProgressError(null);
-    setActiveResult(null);
-    setStartedAt(Date.now());
-    navigate("/progress");
-    try {
-      const result = await api.analyze(payload);
-      setActiveResult(result);
-      const item: AnalysisHistoryItem = {
-        analysisId: result.analysis_id,
-        reportId: result.report_id,
-        projectName: result.project_name,
-        createdAt: new Date().toISOString(),
-        requirementCount: result.requirement_assessments.length,
-        status: summarizeStatus(result),
-      };
-      saveHistoryItem(item);
-      setHistory(readHistory());
-      navigate(`/results/${result.analysis_id}`);
-    } catch (error) {
-      setProgressError(
-        error instanceof Error ? error.message : "Verification request failed.",
-      );
-    } finally {
-      setRunning(false);
-    }
-  }
-
   const rememberResult = useCallback((result: VerificationResult) => {
     setActiveResult(result);
     const item: AnalysisHistoryItem = {
@@ -99,12 +72,46 @@ export default function App() {
       requirementCount: result.requirement_assessments.length,
       status: summarizeStatus(result),
     };
-    saveHistoryItem(item);
+    const saved = saveHistoryItem(item);
     setHistory(readHistory());
+    setHistoryWarning(
+      saved
+        ? null
+        : "The verification completed, but browser history could not be saved.",
+    );
   }, []);
 
+  const updateApiToken = useCallback((token: string) => {
+    api.setAccessToken(token);
+    setAuthenticationRevision((revision) => revision + 1);
+  }, []);
+
+  async function submitVerification(payload: VerifyPayload) {
+    setRunning(true);
+    setProgressError(null);
+    setActiveResult(null);
+    setStartedAt(Date.now());
+    navigate("/progress");
+    try {
+      const result = await api.analyze(payload);
+      rememberResult(result);
+      navigate(`/results/${result.analysis_id}`);
+    } catch (error) {
+      setProgressError(
+        error instanceof Error ? error.message : "Verification request failed.",
+      );
+    } finally {
+      setRunning(false);
+    }
+  }
+
   return (
-    <Layout health={health} healthError={healthError}>
+    <Layout
+      health={health}
+      healthError={healthError}
+      notice={historyWarning}
+      onApiTokenChange={updateApiToken}
+    >
       <Routes>
         <Route
           path="/"
@@ -133,6 +140,7 @@ export default function App() {
               isRunning={running}
               error={progressError}
               startedAt={startedAt}
+              hasResult={Boolean(activeResult)}
               onRetry={() => navigate("/verify")}
               onOpenResult={() => {
                 if (activeResult) navigate(`/results/${activeResult.analysis_id}`);
@@ -146,6 +154,7 @@ export default function App() {
             <ResultRoute
               cachedResult={activeResult}
               onResult={rememberResult}
+              authenticationRevision={authenticationRevision}
             />
           }
         />
@@ -154,16 +163,27 @@ export default function App() {
           element={
             <RequirementRoute
               cachedResult={activeResult}
+              authenticationRevision={authenticationRevision}
             />
           }
         />
         <Route
           path="/reports"
-          element={<ReportsPage history={history} />}
+          element={
+            <ReportsPage
+              history={history}
+              authenticationRevision={authenticationRevision}
+            />
+          }
         />
         <Route
           path="/reports/:reportId"
-          element={<ReportRoute history={history} />}
+          element={
+            <ReportRoute
+              history={history}
+              authenticationRevision={authenticationRevision}
+            />
+          }
         />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
@@ -174,9 +194,11 @@ export default function App() {
 function ResultRoute({
   cachedResult,
   onResult,
+  authenticationRevision,
 }: {
   cachedResult: VerificationResult | null;
   onResult: (result: VerificationResult) => void;
+  authenticationRevision: number;
 }) {
   const { analysisId = "" } = useParams();
   const [result, setResult] = useState<VerificationResult | null>(
@@ -187,18 +209,23 @@ function ResultRoute({
   useEffect(() => {
     if (cachedResult?.analysis_id === analysisId) {
       setResult(cachedResult);
+      setError(null);
       return;
     }
+    setResult(null);
+    setError(null);
     let active = true;
     void api.analysis(analysisId).then(
       (value) => {
         if (active) {
           setResult(value);
+          setError(null);
           onResult(value);
         }
       },
       (reason: unknown) => {
         if (active) {
+          setResult(null);
           setError(
             reason instanceof Error ? reason.message : "Analysis could not be loaded.",
           );
@@ -208,15 +235,17 @@ function ResultRoute({
     return () => {
       active = false;
     };
-  }, [analysisId, cachedResult, onResult]);
+  }, [analysisId, cachedResult, onResult, authenticationRevision]);
 
   return <ResultsPage result={result} error={error} />;
 }
 
 function RequirementRoute({
   cachedResult,
+  authenticationRevision,
 }: {
   cachedResult: VerificationResult | null;
+  authenticationRevision: number;
 }) {
   const { analysisId = "", requirementId = "" } = useParams();
   const [result, setResult] = useState<VerificationResult | null>(
@@ -227,21 +256,35 @@ function RequirementRoute({
   useEffect(() => {
     if (cachedResult?.analysis_id === analysisId) {
       setResult(cachedResult);
+      setError(null);
       return;
     }
+    setResult(null);
+    setError(null);
     let active = true;
     void api.analysis(analysisId).then(
-      (value) => active && setResult(value),
+      (value) => {
+        if (active) {
+          setResult(value);
+          setError(null);
+        }
+      },
       (reason: unknown) =>
-        active &&
-        setError(
-          reason instanceof Error ? reason.message : "Analysis could not be loaded.",
-        ),
+        {
+          if (active) {
+            setResult(null);
+            setError(
+              reason instanceof Error
+                ? reason.message
+                : "Analysis could not be loaded.",
+            );
+          }
+        },
     );
     return () => {
       active = false;
     };
-  }, [analysisId, cachedResult]);
+  }, [analysisId, cachedResult, authenticationRevision]);
 
   return (
     <RequirementDetailsPage
@@ -252,7 +295,13 @@ function RequirementRoute({
   );
 }
 
-function ReportRoute({ history }: { history: AnalysisHistoryItem[] }) {
+function ReportRoute({
+  history,
+  authenticationRevision,
+}: {
+  history: AnalysisHistoryItem[];
+  authenticationRevision: number;
+}) {
   const { reportId = "" } = useParams();
   const entry = history.find((item) => item.reportId === reportId);
   return <ReportsPage
@@ -260,6 +309,7 @@ function ReportRoute({ history }: { history: AnalysisHistoryItem[] }) {
     selectedReportId={reportId}
     projectName={entry?.projectName}
     analysisId={entry?.analysisId}
+    authenticationRevision={authenticationRevision}
   />;
 }
 

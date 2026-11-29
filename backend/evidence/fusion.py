@@ -107,7 +107,8 @@ def _evidence_sub_requirement_id(evidence: Mapping[str, Any]) -> str | None:
     return identifier
 
 
-def _relationship(evidence: Mapping[str, Any]) -> str:
+def evidence_relationship(evidence: Mapping[str, Any]) -> str:
+    """Return a trustworthy relationship, rejecting malformed functional results."""
     if _text(evidence.get("evidence_id")) is None:
         return "INSUFFICIENT"
     relationship = _text(evidence.get("relationship"))
@@ -115,17 +116,27 @@ def _relationship(evidence: Mapping[str, Any]) -> str:
         return "INSUFFICIENT"
     relationship = relationship.upper()
     tool_finding = evidence.get("tool_finding")
-    if relationship == "CONTRADICTS" and isinstance(tool_finding, Mapping):
+    if isinstance(tool_finding, Mapping):
         evidence_type = _text(evidence.get("evidence_type"))
-        status = _text(tool_finding.get("status"))
-        if evidence_type is not None and evidence_type.upper() == "FUNCTIONAL":
-            if status is not None and status.upper() in {"TIMEOUT", "ERROR", "NOT_RUN"}:
+        if (
+            evidence_type is not None
+            and evidence_type.upper() == "FUNCTIONAL"
+            and "status" in tool_finding
+        ):
+            status = _text(tool_finding.get("status"))
+            if status is None:
                 return "INSUFFICIENT"
-            if (
-                status is not None
-                and status.upper() == "FAILED"
-                and tool_finding.get("expected_behavior_valid") is not True
+            status = status.upper()
+            if status not in {"PASSED", "FAILED", "ERROR", "TIMEOUT", "NOT_RUN"}:
+                return "INSUFFICIENT"
+            if status in {"ERROR", "TIMEOUT", "NOT_RUN"}:
+                return "INSUFFICIENT"
+            if status == "FAILED" and (
+                relationship != "CONTRADICTS"
+                or tool_finding.get("expected_behavior_valid") is not True
             ):
+                return "INSUFFICIENT"
+            if status == "PASSED" and relationship == "CONTRADICTS":
                 return "INSUFFICIENT"
     return relationship if relationship in _RELATIONSHIPS else "INSUFFICIENT"
 
@@ -155,7 +166,7 @@ def decide_status(
 ) -> str:
     """Return one canonical status from evidence explicitly mapped to a requirement."""
     evidence = list(mapped_evidence)
-    relationships = [_relationship(item) for item in evidence]
+    relationships = [evidence_relationship(item) for item in evidence]
 
     supports = [
         item for item, relationship in zip(evidence, relationships)
@@ -247,7 +258,7 @@ def _explanation(status: str, evidence: list[Mapping[str, Any]]) -> str:
         for relationship in _RELATIONSHIP_ORDER
     }
     for item in evidence:
-        relationship = _relationship(item)
+        relationship = evidence_relationship(item)
         relationship_groups[relationship].append(_evidence_reference(item))
 
     clauses = [
@@ -317,7 +328,7 @@ def _evidence_gaps(
             for item in mapped_evidence
             if (sub_id := _evidence_sub_requirement_id(item))
             in declared_sub_requirements
-            and _relationship(item) == "SUPPORTS"
+            and evidence_relationship(item) == "SUPPORTS"
         }
         missing = sorted(declared_sub_requirements - covered)
         if missing:
@@ -328,7 +339,7 @@ def _evidence_gaps(
             )
 
     for item in mapped_evidence:
-        relationship = _relationship(item)
+        relationship = evidence_relationship(item)
         if relationship == "INSUFFICIENT":
             tool_finding = item.get("tool_finding")
             status_note = None
@@ -356,7 +367,9 @@ def _evidence_gaps(
             )
 
     if status == "UNKNOWN" and not gaps:
-        relationships = {_relationship(item) for item in mapped_evidence}
+        relationships = {
+            evidence_relationship(item) for item in mapped_evidence
+        }
         if "CONTRADICTS" in relationships and relationships.intersection(
             {"SUPPORTS", "PARTIALLY_SUPPORTS"},
         ):
@@ -410,7 +423,8 @@ def assess_requirements(
     assessments: list[dict[str, Any]] = []
     for requirement in requirement_records:
         requirement_id = _text(requirement.get("requirement_id"))
-        assert requirement_id is not None
+        if requirement_id is None:
+            raise ValueError("Every requirement must have a non-empty requirement_id.")
         mapped = [
             item
             for item in evidence
@@ -424,7 +438,7 @@ def assess_requirements(
         }
         missing_evidence_ids: list[Mapping[str, Any]] = []
         for item in mapped:
-            relationship = _relationship(item)
+            relationship = evidence_relationship(item)
             bucket = _RELATIONSHIP_BUCKETS[relationship]
             evidence_id = _text(item.get("evidence_id"))
             if evidence_id is not None:

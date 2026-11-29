@@ -36,6 +36,7 @@ class TestCase:
     id: str
     name: str = ""
     requirement_ids: List[str] = field(default_factory=list)
+    requirement_ids_declared: bool = False
 
     def to_dict(self) -> dict:
         """Serialize this test case to a plain dictionary."""
@@ -43,6 +44,7 @@ class TestCase:
             "id": self.id,
             "name": self.name,
             "requirement_ids": list(self.requirement_ids),
+            "requirement_ids_declared": self.requirement_ids_declared,
         }
 
     @staticmethod
@@ -56,10 +58,14 @@ class TestCase:
             return [str(value)]
 
         identifier = data.get("id", data.get("test_id", data.get("name", "")))
+        declared = data.get("requirement_ids_declared")
+        if not isinstance(declared, bool):
+            declared = "requirement_ids" in data or "requirement_id" in data
         return TestCase(
             id=str(identifier),
             name=str(data.get("name", data.get("description", data.get("title", "")))),
             requirement_ids=_as_list(data.get("requirement_ids", data.get("requirement_id"))),
+            requirement_ids_declared=declared,
         )
 
 
@@ -67,7 +73,8 @@ def load_test_cases(json_text: str) -> List[TestCase]:
     """Parse ``json_text`` into a list of :class:`TestCase`.
 
     Accepts either a bare JSON array of test objects or an object containing a
-    ``test_cases`` array. Raises :class:`json.JSONDecodeError` for invalid JSON.
+    ``test_cases`` array.     Raises :class:`json.JSONDecodeError` for invalid JSON and :class:`ValueError`
+    when the JSON does not contain an array of test-case objects.
     Returns an empty list when the source contains no test cases.
     """
     if not json_text or not json_text.strip():
@@ -78,7 +85,11 @@ def load_test_cases(json_text: str) -> List[TestCase]:
     elif isinstance(payload, list):
         items = payload
     else:
-        items = []
+        raise ValueError("JSON test cases must be an array or an object containing an array.")
+    if not isinstance(items, list):
+        raise ValueError("JSON test cases must be an array.")
+    if any(not isinstance(item, dict) for item in items):
+        raise ValueError("Every JSON test case must be an object.")
     return [TestCase.from_dict(item) for item in items]
 
 
@@ -123,7 +134,7 @@ def map_tests_to_requirements(
 
     for test_case in cases:
         explicit = _assign_explicit(test_case, req_ids)
-        if explicit:
+        if test_case.requirement_ids_declared or test_case.requirement_ids:
             linked = explicit
         else:
             # Fall back to free-form description matching.

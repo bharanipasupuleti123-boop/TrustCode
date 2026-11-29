@@ -10,69 +10,71 @@ python -m pip install -r requirements.txt
 python -m uvicorn backend.api.app:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Functional test execution is disabled by default because this project does not
-provide an OS-level sandbox. To run only the repository's trusted local demo
-code, explicitly opt in before starting the API:
+Functional test execution is enabled only on Linux hosts with Bubblewrap
+(`bwrap`) available, a Python runtime under `/usr`, and the TrustCode
+installation outside `/usr`. On other platforms or when Bubblewrap is
+unavailable, test cases are reported as `NOT_RUN`; analysis continues without
+executing submitted code. Installing Bubblewrap is an operating-system setup
+step, not a Python dependency. There is no environment flag that enables
+unsandboxed execution.
+
+The API remains loopback-only. For additional protection against other local
+clients, set `TRUSTCODE_API_TOKEN` to a random secret of at least 32 characters;
+the public health endpoint will indicate that authentication is required. The
+frontend prompts for the bearer token and keeps it in memory only for the
+current page session. For example, generate a token in PowerShell before
+starting the API:
 
 ```powershell
-$env:TRUSTCODE_ALLOW_UNSANDBOXED_EXECUTION = "1"
-python -m uvicorn backend.api.app:app --reload --host 127.0.0.1 --port 8000
+$env:TRUSTCODE_API_TOKEN = (python -c "import secrets; print(secrets.token_urlsafe(32))")
 ```
 
-This setting enables unsandboxed code execution; it does not make submitted
-code safe. Do not use it for untrusted submissions or expose that server to
-other users. After stopping the server, clear it with
-`Remove-Item Env:TRUSTCODE_ALLOW_UNSANDBOXED_EXECUTION`.
+When the variable is unset, local development remains unauthenticated and
+loopback-only. Configuring a token does not enable non-loopback access.
 
 Swagger UI is available at `http://127.0.0.1:8000/docs`; OpenAPI JSON is at
 `http://127.0.0.1:8000/openapi.json`. Verification requests call the existing
-`backend.verification.pipeline.run_pipeline` engine in a worker thread. Source
-code is written to a temporary directory for the run and removed afterward.
-Bandit is installed with the backend requirements so security analysis is
-available on a clean installation.
+`backend.verification.pipeline.run_pipeline` engine in a worker thread. Source code is written to a temporary directory for the run and removed
+afterward. Generated reports persist under the report directory and can include
+analyzer findings, source excerpts, and functional test outputs; protect and
+delete report files according to your data-retention requirements. Bandit is
+installed with the backend requirements so security analysis is available on a
+clean installation.
 Reports are stored under `trustcode-reports/` by default; set
 `TRUSTCODE_REPORT_DIR` to change the location. The completed analysis lookup is
 kept in process memory, while reports remain available as files. The API is
-intended for trusted local development only. It binds to loopback by default;
-the API also rejects non-loopback requests. This is not authentication and may
-not remain a boundary behind a proxy; do not expose it to untrusted clients.
+intended for trusted local development only. It binds to loopback by default
+and rejects non-loopback requests. The loopback restriction alone is not
+authentication and may not remain a boundary behind a proxy; do not expose it
+to untrusted clients.
 
 ### Untrusted-code execution boundary
 
-When explicitly enabled, functional tests execute Python in a separate worker
-process, never inside the API process. The worker receives only a small
-allowlist of runtime environment variables; the API's other environment
-variables (including credentials) are not inherited. On Windows, a Job Object
-applies a 512 MiB memory limit, a one-process limit, a CPU-time ceiling, and
-kill-on-close cleanup. On POSIX, the worker applies CPU, address-space,
-file-size, open-file, and core-dump limits before importing submitted code.
-Wall-clock timeouts and process-tree cleanup remain enabled. When this
-unsandboxed opt-in is active, the API rejects verification requests that do
-not originate from a loopback client.
+On supported Linux hosts, each test runs in a Bubblewrap worker with private
+user, process, network, IPC, and UTS namespaces. The sandbox exposes the
+read-only `/usr` runtime and required system libraries, a read-only worker
+script, a private writable job workspace, and a private temporary filesystem;
+the host home, repository, environment secrets, and network are not mounted or
+inherited. Worker processes run with CPU, address-space, file-size, open-file,
+process-count, and core-dump limits. Wall-clock timeouts kill the sandbox
+process group; Bubblewrap's PID namespace, `--as-pid-1`, and `--die-with-parent`
+contain descendants that detach with `setsid()` or fork. A 120-second aggregate
+execution budget bounds each verification request, in addition to the
+per-test timeout. If Bubblewrap cannot establish the namespaces, the worker
+fails without executing submitted code.
 
-These are defense-in-depth limits, **not a security sandbox**. On Windows, a
-standard Python worker process cannot reliably deny access to files available
-to its service account or disable its network access. POSIX resource limits
-also do not provide filesystem or network isolation, and a malicious process
-may escape process-group cleanup. The API currently accepts source as a
-validated JSON string (there is no arbitrary-path upload endpoint); request
-body, field lengths, and test-case counts are bounded, and the worker always
-uses a fixed submission filename. None of these controls make it safe to run
-hostile submissions on a developer workstation or a server containing secrets.
-
-For demonstrations with untrusted examples, run TrustCode in a disposable,
-unprivileged VM or container with no host-home mounts, no credentials, outbound
-network disabled, a read-only runtime, only the temporary job workspace
-writable, and memory/CPU/process limits. Do not mount the Docker socket into
-the analysis service. For production, use a dedicated sandbox service or
-microVM per job, with authenticated API access, default-deny filesystem and
-network policy, and external resource quotas. The current worker alone is not
-production-secure.
+The API still accepts only bounded JSON source and test inputs, has a
+two-verification concurrency limit by default, uses private per-run temporary
+directories, and rejects non-loopback clients. Loopback-only access is not
+authentication. Bubblewrap availability alone does not make the API suitable
+for every production threat model; use a separately managed sandbox service
+or microVM for stronger isolation and external aggregate resource quotas. Do
+not mount host credentials or a container runtime socket into the service.
 
 ### Routes
 
 - `GET /api/health` — API and analyzer availability, including code-execution
-  policy state.
+  policy and authentication state.
 - `POST /api/analyze` — validates requirements, Python source, optional test
   cases, explicit requirement scopes, and configuration, then returns real
   pipeline results and unique analysis and report IDs.
@@ -150,9 +152,9 @@ python -m pytest -q
 ### Real pipeline demonstration
 
 On the New Verification page, choose **Load evidence demo** and submit it to
-the running backend. To execute its functional cases, start the API with the
-trusted-local opt-in above; without it, test cases are honestly reported as
-`NOT_RUN` while static analysis and the other pipeline stages continue. The
+the running backend. Functional cases execute only on supported Linux hosts
+where Bubblewrap isolation is available; otherwise they are honestly reported
+as `NOT_RUN` while static analysis and the other pipeline stages continue. The
 fixture is also available at
 [`frontend/examples/evidence-demo.json`](frontend/examples/evidence-demo.json).
 It includes a passing total test, a user lookup with only one of two declared

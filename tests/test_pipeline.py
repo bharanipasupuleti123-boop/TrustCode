@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,8 +10,13 @@ from unittest.mock import patch
 
 from backend.requirements.extractor import extract_requirements
 from backend.verification.pipeline import run_pipeline
+from backend.verification.test_runner import execution_sandbox_status
 
 
+@unittest.skipUnless(
+    execution_sandbox_status()["enabled"],
+    "Linux Bubblewrap sandbox is unavailable",
+)
 class VerificationPipelineTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp_dir = tempfile.TemporaryDirectory()
@@ -96,8 +100,10 @@ class VerificationPipelineTests(unittest.TestCase):
         self.assertEqual(result["errors"], [])
 
     def test_pipeline_reports_disabled_test_execution_without_fabricating_evidence(self) -> None:
-        with patch.dict(os.environ):
-            os.environ.pop("TRUSTCODE_ALLOW_UNSANDBOXED_EXECUTION", None)
+        with patch(
+            "backend.verification.test_runner.shutil.which",
+            return_value=None,
+        ):
             with patch(
                 "backend.verification.pipeline.security_analyzer.analyze_source",
                 side_effect=self.no_findings_security,
@@ -112,7 +118,7 @@ class VerificationPipelineTests(unittest.TestCase):
 
         test_result = result["raw_analyzer_results"]["functional"][0]
         self.assertEqual(test_result["status"], "NOT_RUN")
-        self.assertIn("no OS-level sandbox is configured", test_result["error_message"])
+        self.assertIn("Execution disabled", test_result["error_message"])
         self.assertEqual(
             result["analyzer_summaries"]["functional"]["not_run_count"],
             1,

@@ -86,6 +86,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .api-card-title { display: flex; align-items: center; gap: 7px; font-size: 10px; font-weight: 650; color: #e5ebf5; }
 .api-state { color: #8ea0b8; font-size: 9px; margin-left: auto; font-weight: 500; }
 .api-card p { color: #8e9bb0; font-size: 9px; line-height: 1.5; margin: 9px 0 0; }
+.api-token-form { display: grid; gap: 7px; margin-top: 11px; }
+.api-token-form label { color: #c1ccdc; font-size: 9px; }
+.api-token-form input { width: 100%; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid #35445c; border-radius: 5px; background: #0f1929; color: #eef2fa; font-size: 9px; }
+.api-token-form button { min-height: 29px; border: 0; border-radius: 5px; background: #5b54bd; color: #fff; font-size: 9px; cursor: pointer; }
+.api-token-form small { color: #8795aa; font-size: 8px; line-height: 1.45; }
 .api-card a { color: #b7b2ff; margin-top: 9px; font-size: 10px; display: inline-flex; align-items: center; gap: 4px; }
 .health-dot { display: inline-block; width: 7px; height: 7px; border-radius: 99px; background: #e0a541; }
 .health-online { background: #3bc58e; box-shadow: 0 0 0 3px rgba(59, 197, 142, .12); }

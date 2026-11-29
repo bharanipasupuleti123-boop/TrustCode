@@ -1,5 +1,6 @@
 import type {
-  ApiErrorPayload,
+  AnalyzerFinding,
+  Evidence,
   ReportDocument,
   VerificationResult,
 } from "./types";
@@ -14,12 +15,12 @@ export interface VerifyPayload {
   source_code: string;
   test_cases: {
     test_id: string;
-    requirement_id?: string;
-    sub_requirement_id?: string;
+    requirement_id?: string | null;
+    sub_requirement_id?: string | null;
     function: string;
     args: unknown[];
     expected: unknown;
-    expected_behavior_valid?: boolean;
+    expected_behavior_valid?: boolean | null;
   }[];
   requirement_scopes?: Record<string, string[]>;
   configuration?: {
@@ -31,9 +32,11 @@ export interface VerifyPayload {
 export interface HealthStatus {
   status: string;
   pipeline: string;
+  authentication_required: boolean;
   code_execution: {
     enabled: boolean;
     isolation: string;
+    reason: string | null;
   };
   security_analyzer: {
     name: string;
@@ -41,7 +44,9 @@ export interface HealthStatus {
   };
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+let accessToken: string | null = null;
+
+async function responseFor(path: string, init?: RequestInit): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
@@ -49,6 +54,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       headers: {
         Accept: "application/json",
         ...(init?.body ? { "Content-Type": "application/json" } : {}),
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
         ...init?.headers,
       },
     });
@@ -59,42 +65,405 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   if (!response.ok) {
-    const body = (await response.json().catch(() => ({}))) as ApiErrorPayload;
-    const details = body.error?.details
-      ?.map((item) => item.message)
-      .filter(Boolean)
-      .join(" ");
+    const body: unknown = await response.json().catch(() => null);
+    const error = isRecord(body) && isRecord(body.error) ? body.error : null;
+    const message =
+      error && typeof error.message === "string"
+        ? error.message
+        : `Request failed (${response.status}).`;
+    const details = error && Array.isArray(error.details)
+      ? error.details
+          .filter(isRecord)
+          .map((item) => item.message)
+          .filter((item): item is string => typeof item === "string" && item.length > 0)
+          .join(" ")
+      : "";
     throw new Error(
-      [body.error?.message ?? `Request failed (${response.status}).`, details]
-        .filter(Boolean)
-        .join(" "),
+      [message, details].filter(Boolean).join(" "),
     );
   }
-  return (await response.json()) as T;
+  return response;
+}
+
+async function request(path: string, init?: RequestInit): Promise<unknown> {
+  const response = await responseFor(path, init);
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    throw new Error("The API returned an invalid JSON response.");
+  }
+  return body;
+}
+
+async function requestText(path: string): Promise<string> {
+  return responseFor(path, {
+    headers: { Accept: "text/html" },
+  }).then((response) => response.text());
+}
+
+async function requestBlob(path: string): Promise<Blob> {
+  return responseFor(path, {
+    headers: { Accept: "application/json" },
+  }).then((response) => response.blob());
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isString(value: unknown): value is string {
+  return typeof value === "string";
+}
+
+function isNullableString(value: unknown): value is string | null {
+  return value === null || isString(value);
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(isString);
+}
+
+function isRequirementStatus(
+  value: unknown,
+): value is "SATISFIED" | "PARTIALLY_SATISFIED" | "NOT_SATISFIED" | "UNKNOWN" {
+  return (
+    value === "SATISFIED" ||
+    value === "PARTIALLY_SATISFIED" ||
+    value === "NOT_SATISFIED" ||
+    value === "UNKNOWN"
+  );
+}
+
+function isAnalyzerFinding(value: unknown): value is AnalyzerFinding {
+  return (
+    isRecord(value) &&
+    isString(value.relationship) &&
+    isString(value.evidence_type) &&
+    isNullableString(value.source_tool) &&
+    isNullableString(value.requirement_id) &&
+    isNullableString(value.finding) &&
+    isNullableString(value.file) &&
+    (value.line_start === null || isFiniteNumber(value.line_start)) &&
+    (value.line_end === null || isFiniteNumber(value.line_end)) &&
+    isNullableString(value.severity) &&
+    (value.evidence_id === undefined || isString(value.evidence_id)) &&
+    (value.source_tool_version === undefined ||
+      isString(value.source_tool_version)) &&
+    (value.test_id === undefined ||
+      value.test_id === null ||
+      isString(value.test_id)) &&
+    (value.function === undefined ||
+      value.function === null ||
+      isString(value.function)) &&
+    (value.sub_requirement_id === undefined ||
+      value.sub_requirement_id === null ||
+      isString(value.sub_requirement_id)) &&
+    (value.confidence === undefined ||
+      value.confidence === null ||
+      isString(value.confidence)) &&
+    (value.rule_id === undefined || isString(value.rule_id)) &&
+    (value.code_snippet === undefined || isNullableString(value.code_snippet)) &&
+    (value.tool_finding === undefined || isRecord(value.tool_finding))
+  );
+}
+
+function isEvidence(value: unknown): value is Evidence {
+  return isAnalyzerFinding(value) && isString(value.evidence_id);
+}
+
+function isCodeLocation(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isString(value.node_type) &&
+    isString(value.name) &&
+    isFiniteNumber(value.line)
+  );
+}
+
+function isRequirementMappingResult(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    typeof value.parsed === "boolean" &&
+    isNullableString(value.error) &&
+    Array.isArray(value.locations) &&
+    value.locations.every(isCodeLocation) &&
+    Array.isArray(value.mappings) &&
+    value.mappings.every(
+      (mapping) =>
+        isRecord(mapping) &&
+        isString(mapping.requirement_id) &&
+        Array.isArray(mapping.locations) &&
+        mapping.locations.every(isCodeLocation) &&
+        isStringArray(mapping.matched_keywords) &&
+        isFiniteNumber(mapping.score) &&
+        typeof mapping.has_evidence === "boolean",
+    ) &&
+    isStringArray(value.unmapped_requirement_ids)
+  );
+}
+
+function isAnalyzerSummary(value: unknown): boolean {
+  if (!isRecord(value) || !isString(value.status)) return false;
+  const countFields = [
+    "result_count",
+    "assertion_failure_count",
+    "error_count",
+    "timeout_count",
+    "not_run_count",
+    "finding_count",
+    "mapping_count",
+    "unmapped_requirement_count",
+    "location_count",
+  ];
+  return (
+    countFields.every(
+      (field) => value[field] === undefined || isFiniteNumber(value[field]),
+    ) &&
+    (value.result_statuses === undefined || isStringArray(value.result_statuses)) &&
+    (value.finding_status === undefined || isString(value.finding_status)) &&
+    (value.errors === undefined || isStringArray(value.errors)) &&
+    (value.warnings === undefined || isStringArray(value.warnings))
+  );
+}
+
+function isVerificationResult(value: unknown): value is VerificationResult {
+  if (
+    !isRecord(value) ||
+    !isString(value.analysis_id) ||
+    !isString(value.report_id) ||
+    !isString(value.status) ||
+    !isString(value.project_name) ||
+    !isRecord(value.analyzer_summaries) ||
+    !isRecord(value.raw_analyzer_results) ||
+    !isRecord(value.raw_analyzer_results.security) ||
+    !isRequirementMappingResult(value.requirement_mappings) ||
+    !Array.isArray(value.normalized_evidence) ||
+    !value.normalized_evidence.every(isEvidence) ||
+    !Array.isArray(value.requirement_assessments) ||
+    !isStringArray(value.errors) ||
+    !isStringArray(value.warnings) ||
+    !isRecord(value.reports)
+  ) {
+    return false;
+  }
+
+  const summaries = value.analyzer_summaries;
+  const raw = value.raw_analyzer_results;
+  const security = raw.security;
+  if (!isRecord(security)) return false;
+  return (
+    ["functional", "static", "security", "mapping"].every((key) =>
+      isAnalyzerSummary(summaries[key]),
+    ) &&
+    Array.isArray(raw.functional) &&
+    raw.functional.every(
+      (test) =>
+        isRecord(test) &&
+        ["PASSED", "FAILED", "ERROR", "TIMEOUT", "NOT_RUN"].includes(
+          String(test.status),
+        ) &&
+        (test.test_id === null || isString(test.test_id)) &&
+        (test.requirement_id === null || isString(test.requirement_id)) &&
+        isNullableString(test.error_message) &&
+        isFiniteNumber(test.execution_duration_seconds) &&
+        isString(test.source_file) &&
+        isString(test.run_id) &&
+        (test.function === undefined ||
+          test.function === null ||
+          isString(test.function)) &&
+        (test.sub_requirement_id === undefined ||
+          test.sub_requirement_id === null ||
+          isString(test.sub_requirement_id)) &&
+        (test.expected_behavior_valid === undefined ||
+          test.expected_behavior_valid === null ||
+          typeof test.expected_behavior_valid === "boolean"),
+    ) &&
+    Array.isArray(raw.static) &&
+    raw.static.every(isAnalyzerFinding) &&
+    isString(security.status) &&
+    isString(security.finding_status) &&
+    Array.isArray(security.findings) &&
+    security.findings.every(isAnalyzerFinding) &&
+    (security.error_message === undefined ||
+      isNullableString(security.error_message)) &&
+    (security.warnings === undefined || isStringArray(security.warnings)) &&
+    (raw.mapping === undefined || isRequirementMappingResult(raw.mapping)) &&
+    value.requirement_assessments.every(
+      (assessment) =>
+        isRecord(assessment) &&
+        isString(assessment.requirement_id) &&
+        isNullableString(assessment.description) &&
+        isRequirementStatus(assessment.status) &&
+        [
+          "supporting_evidence_ids",
+          "contradicting_evidence_ids",
+          "partially_supporting_evidence_ids",
+          "insufficient_evidence_ids",
+          "evidence_gaps",
+        ].every((field) => isStringArray(assessment[field])) &&
+        isString(assessment.explanation) &&
+        isString(assessment.recommended_action) &&
+        (assessment.sub_requirements === undefined ||
+          isStringArray(assessment.sub_requirements)),
+    ) &&
+    isString(value.reports.self) &&
+    isString(value.reports.json) &&
+    isString(value.reports.html)
+  );
+}
+
+function isHealthStatus(value: unknown): value is HealthStatus {
+  return (
+    isRecord(value) &&
+    isString(value.status) &&
+    isString(value.pipeline) &&
+    typeof value.authentication_required === "boolean" &&
+    isRecord(value.code_execution) &&
+    typeof value.code_execution.enabled === "boolean" &&
+    isString(value.code_execution.isolation) &&
+    isNullableString(value.code_execution.reason) &&
+    isRecord(value.security_analyzer) &&
+    isString(value.security_analyzer.name) &&
+    typeof value.security_analyzer.available === "boolean"
+  );
+}
+
+function isReportDocument(value: unknown): value is ReportDocument {
+  if (
+    !isRecord(value) ||
+    !isString(value.report_schema_version) ||
+    !isString(value.project_name) ||
+    !isString(value.run_id) ||
+    !isString(value.run_datetime) ||
+    !Array.isArray(value.requirements) ||
+    !isRecord(value.analysis_summary) ||
+    !isRecord(value.requirement_coverage) ||
+    !isRecord(value.verdict_distribution) ||
+    !isRequirementMappingResult(value.requirement_mappings)
+  ) {
+    return false;
+  }
+  if (
+    (value.report_schema_version !== undefined &&
+      !isString(value.report_schema_version)) ||
+    (value.project_id !== undefined && !isNullableString(value.project_id)) ||
+    (value.project_name !== undefined && !isNullableString(value.project_name)) ||
+    (value.run_id !== undefined && !isNullableString(value.run_id)) ||
+    (value.analysis_id !== undefined && !isNullableString(value.analysis_id)) ||
+    (value.run_datetime !== undefined && !isString(value.run_datetime)) ||
+    (value.original_requirements !== undefined &&
+      !isNullableString(value.original_requirements))
+  ) {
+    return false;
+  }
+  if (
+    value.requirements !== undefined &&
+    (!Array.isArray(value.requirements) ||
+      !value.requirements.every(
+        (requirement) =>
+          isRecord(requirement) &&
+          isString(requirement.requirement_id) &&
+          isRequirementStatus(requirement.status) &&
+          (requirement.description === undefined ||
+            isNullableString(requirement.description)) &&
+          (requirement.sub_requirements === undefined ||
+            isStringArray(requirement.sub_requirements)) &&
+          (requirement.category === undefined ||
+            isString(requirement.category)) &&
+          (requirement.ambiguous === undefined ||
+            requirement.ambiguous === null ||
+            typeof requirement.ambiguous === "boolean"),
+      ))
+  ) {
+    return false;
+  }
+  const summary = value.analysis_summary;
+  const coverage = value.requirement_coverage;
+  const numericDistribution = (distribution: unknown) =>
+    isRecord(distribution) &&
+    Object.values(distribution).every(isFiniteNumber);
+  if (
+    !isString(summary.analysis_status) ||
+    ![
+      "requirement_count",
+      "evidence_record_count",
+      "requirements_with_evidence",
+      "requirements_without_evidence",
+      "functional_test_count",
+      "static_finding_count",
+      "security_finding_count",
+      "error_count",
+      "warning_count",
+    ].every((field) => isFiniteNumber(summary[field])) ||
+    !numericDistribution(summary.verdict_distribution) ||
+    !numericDistribution(summary.functional_test_status_distribution) ||
+    ![
+      "requirement_count",
+      "requirements_with_evidence",
+      "requirements_with_functional_tests",
+      "requirements_with_code_mapping",
+    ].every((field) => isFiniteNumber(coverage[field])) ||
+    ![
+      "requirements_without_evidence",
+      "requirements_without_test_evidence",
+      "unmapped_requirement_ids",
+    ].every((field) => isStringArray(coverage[field])) ||
+    (coverage.evidence_coverage_percent !== null &&
+      !isFiniteNumber(coverage.evidence_coverage_percent)) ||
+    !numericDistribution(value.verdict_distribution)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function parseResponse<T>(
+  value: unknown,
+  resource: string,
+  isExpected: (value: unknown) => value is T,
+): T {
+  if (!isExpected(value)) {
+    throw new Error(`The API returned an incomplete or invalid ${resource} response.`);
+  }
+  return value;
 }
 
 export const api = {
   baseUrl: API_BASE_URL,
 
-  health: () => request<HealthStatus>("/api/health"),
+  setAccessToken: (token: string | null) => {
+    accessToken = token?.trim() || null;
+  },
+
+  health: async () =>
+    parseResponse(await request("/api/health"), "health", isHealthStatus),
 
   analyze: (payload: VerifyPayload) =>
-    request<VerificationResult>("/api/analyze", {
+    request("/api/analyze", {
       method: "POST",
       body: JSON.stringify(payload),
-    }),
-
-  analysis: (analysisId: string) =>
-    request<VerificationResult>(`/api/analysis/${encodeURIComponent(analysisId)}`),
-
-  report: (reportId: string) =>
-    request<ReportDocument>(
-      `/api/reports/${encodeURIComponent(reportId)}`,
+    }).then((value) =>
+      parseResponse(value, "verification", isVerificationResult),
     ),
 
-  reportJsonUrl: (reportId: string) =>
-    `${API_BASE_URL}/api/reports/${encodeURIComponent(reportId)}/json`,
+  analysis: (analysisId: string) =>
+    request(`/api/analysis/${encodeURIComponent(analysisId)}`).then(
+      (value) => parseResponse(value, "analysis", isVerificationResult),
+    ),
 
-  reportHtmlUrl: (reportId: string) =>
-    `${API_BASE_URL}/api/reports/${encodeURIComponent(reportId)}/html`,
+  report: (reportId: string) =>
+    request(`/api/reports/${encodeURIComponent(reportId)}`).then(
+      (value) => parseResponse(value, "report", isReportDocument),
+    ),
+
+  reportJson: (reportId: string) =>
+    requestBlob(`/api/reports/${encodeURIComponent(reportId)}/json`),
+
+  reportHtml: (reportId: string) =>
+    requestText(`/api/reports/${encodeURIComponent(reportId)}/html`),
 };

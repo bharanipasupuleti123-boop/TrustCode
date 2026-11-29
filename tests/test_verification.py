@@ -8,11 +8,20 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from backend.verification.test_runner import run_tests
+from backend.verification.test_runner import (
+    _bubblewrap_command,
+    _terminate_process_tree,
+    execution_sandbox_status,
+    run_tests,
+)
 
 
+@unittest.skipUnless(
+    execution_sandbox_status()["enabled"],
+    "Linux Bubblewrap sandbox is unavailable",
+)
 class TestRunnerTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp_dir = tempfile.TemporaryDirectory()
@@ -52,32 +61,6 @@ class TestRunnerTests(unittest.TestCase):
         self.assertGreaterEqual(result["execution_duration_seconds"], 0)
         self.assertTrue(result["run_id"])
         self.assertEqual(result["source_file"], str(self.source_file.resolve()))
-
-    def test_execution_is_disabled_without_explicit_opt_in(self) -> None:
-        marker = Path(self.temp_dir.name) / "executed.txt"
-        self.source_file.write_text(
-            f"from pathlib import Path\nPath({str(marker)!r}).touch()\n"
-            "def target():\n"
-            "    return True\n",
-            encoding="utf-8",
-        )
-        with patch.dict(os.environ):
-            os.environ.pop("TRUSTCODE_ALLOW_UNSANDBOXED_EXECUTION", None)
-            result = run_tests(
-                self.source_file,
-                [
-                    {
-                        "test_id": "TEST-UNSANDBOXED-DISABLED",
-                        "function": "target",
-                        "args": [],
-                        "expected": True,
-                    }
-                ],
-            )[0]
-
-        self.assertEqual(result["status"], "NOT_RUN", result)
-        self.assertIn("no OS-level sandbox is configured", result["error_message"])
-        self.assertFalse(marker.exists())
 
     def test_submitted_code_runs_in_a_separate_process(self) -> None:
         self.source_file.write_text(
@@ -267,7 +250,8 @@ class TestRunnerTests(unittest.TestCase):
     def test_timeout_terminates_descendants_and_cleans_temporary_directory(self) -> None:
         marker = Path(self.temp_dir.name) / "child-survived"
         child_script = (
-            "import time; "
+            "import os, time; "
+            "os.setsid(); "
             "time.sleep(1.2); "
             f"open({str(marker)!r}, 'w', encoding='utf-8').write('survived')"
         )
@@ -305,6 +289,47 @@ class TestRunnerTests(unittest.TestCase):
         self.assertTrue(all(not workspace.exists() for workspace in workspaces))
         time.sleep(1.4)
         self.assertFalse(marker.exists())
+
+    def test_worker_cannot_read_host_file_or_reach_host_network(self) -> None:
+        import socket
+
+        marker = Path(self.temp_dir.name) / "host-secret.txt"
+        marker.write_text("secret", encoding="utf-8")
+        listener = socket.socket()
+        self.addCleanup(listener.close)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        port = listener.getsockname()[1]
+        self.source_file.write_text(
+            "import socket\n"
+            "def target(secret_path, port):\n"
+            "    try:\n"
+            "        open(secret_path, encoding='utf-8').read()\n"
+            "        can_read = True\n"
+            "    except OSError:\n"
+            "        can_read = False\n"
+            "    try:\n"
+            "        socket.create_connection(('127.0.0.1', port), timeout=0.2)\n"
+            "        can_connect = True\n"
+            "    except OSError:\n"
+            "        can_connect = False\n"
+            "    return [can_read, can_connect]\n",
+            encoding="utf-8",
+        )
+
+        result = run_tests(
+            self.source_file,
+            [
+                {
+                    "test_id": "TEST-ISOLATION",
+                    "function": "target",
+                    "args": [str(marker), port],
+                    "expected": [False, False],
+                }
+            ],
+        )[0]
+
+        self.assertEqual(result["status"], "PASSED", result)
 
     def test_completed_run_terminates_descendants(self) -> None:
         marker = Path(self.temp_dir.name) / "child-survived"
@@ -405,6 +430,105 @@ class TestRunnerTests(unittest.TestCase):
 
         self.assertEqual(result["status"], "ERROR")
         self.assertIn("non-JSON-serializable", str(result["error_message"]))
+
+
+class SandboxPolicyTests(unittest.TestCase):
+    def test_legacy_opt_in_cannot_bypass_missing_os_sandbox(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            source = Path(temp_dir) / "submitted.py"
+            marker = Path(temp_dir) / "executed.txt"
+            source.write_text(
+                f"from pathlib import Path\nPath({str(marker)!r}).touch()\n"
+                "def target():\n"
+                "    return True\n",
+                encoding="utf-8",
+            )
+            with (
+                patch.dict(os.environ, {"TRUSTCODE_ALLOW_UNSANDBOXED_EXECUTION": "1"}),
+                patch("backend.verification.test_runner.shutil.which", return_value=None),
+            ):
+                result = run_tests(
+                    source,
+                    [{"test_id": "TEST-FAIL-CLOSED", "function": "target", "args": [], "expected": True}],
+                )[0]
+
+        self.assertEqual(result["status"], "NOT_RUN")
+        self.assertIn("Execution disabled", result["error_message"])
+        self.assertFalse(marker.exists())
+
+    def test_verification_execution_has_a_total_budget(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            source = Path(temp_dir) / "submitted.py"
+            source.write_text("def target():\n    return True\n", encoding="utf-8")
+            with (
+                patch(
+                    "backend.verification.test_runner._sandbox_runtime",
+                    return_value=("bwrap", "/usr/bin/python3", ""),
+                ),
+                patch(
+                    "backend.verification.test_runner._MAX_VERIFICATION_EXECUTION_SECONDS",
+                    0.0,
+                ),
+                patch("backend.verification.test_runner._run_worker") as run_worker,
+            ):
+                result = run_tests(
+                    source,
+                    [{"test_id": "TEST-BUDGET", "function": "target", "args": [], "expected": True}],
+                )[0]
+
+        self.assertEqual(result["status"], "NOT_RUN")
+        self.assertIn("execution budget", result["error_message"])
+        run_worker.assert_not_called()
+
+    def test_sandbox_command_isolates_network_process_and_filesystem_namespaces(self) -> None:
+        work_dir = Path("/tmp/trustcode-test-case")
+        command = _bubblewrap_command(
+            "bwrap",
+            "/usr/bin/python3",
+            Path("/repo/_test_worker.py"),
+            work_dir / "submission.py",
+            work_dir / "worker-result.json",
+            "target",
+            1.0,
+        )
+
+        self.assertIn("--unshare-user", command)
+        self.assertIn("--unshare-net", command)
+        self.assertIn("--unshare-pid", command)
+        self.assertIn("--disable-userns", command)
+        self.assertIn("--as-pid-1", command)
+        self.assertIn("ALL", command)
+        self.assertIn("--die-with-parent", command)
+        self.assertIn("--new-session", command)
+        self.assertIn("--clearenv", command)
+        self.assertIn("--ro-bind", command)
+        self.assertIn("--bind", command)
+        self.assertNotIn(str(work_dir), command)
+        self.assertNotIn("shell=True", command)
+
+
+class TestWindowsProcessCleanupPath(unittest.TestCase):
+    def test_taskkill_uses_the_system_executable_path(self) -> None:
+        process = Mock()
+        process.pid = 123
+        process.poll.side_effect = [None, 0]
+        run_taskkill = Mock(return_value=Mock(returncode=0))
+
+        with (
+            patch("backend.verification.test_runner.os.name", "nt"),
+            patch.dict(os.environ, {"SystemRoot": r"C:\Windows"}),
+            patch(
+                "backend.verification.test_runner.subprocess.run",
+                run_taskkill,
+            ),
+        ):
+            errors = _terminate_process_tree(process, None)
+
+        self.assertEqual(errors, [])
+        self.assertEqual(
+            run_taskkill.call_args.args[0][0],
+            r"C:\Windows\System32\taskkill.exe",
+        )
 
 
 if __name__ == "__main__":

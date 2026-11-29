@@ -48,14 +48,26 @@ function isTestCase(
   if (!isRecord(value)) return false;
   return (
     typeof value.test_id === "string" &&
+    value.test_id.trim().length > 0 &&
+    value.test_id.length <= 128 &&
     typeof value.function === "string" &&
+    value.function.trim().length > 0 &&
+    value.function.length <= 256 &&
     Array.isArray(value.args) &&
+    value.args.length <= 100 &&
     "expected" in value &&
     (value.requirement_id === undefined ||
-      typeof value.requirement_id === "string") &&
+      value.requirement_id === null ||
+      (typeof value.requirement_id === "string" &&
+        value.requirement_id.trim().length > 0 &&
+        value.requirement_id.length <= 128)) &&
     (value.sub_requirement_id === undefined ||
-      typeof value.sub_requirement_id === "string") &&
+      value.sub_requirement_id === null ||
+      (typeof value.sub_requirement_id === "string" &&
+        value.sub_requirement_id.trim().length > 0 &&
+        value.sub_requirement_id.length <= 128)) &&
     (value.expected_behavior_valid === undefined ||
+      value.expected_behavior_valid === null ||
       typeof value.expected_behavior_valid === "boolean")
   );
 }
@@ -173,7 +185,7 @@ export function NewVerificationPage({
         const badIndex = cases.findIndex((testCase) => !isTestCase(testCase));
         if (badIndex >= 0) {
           throw new Error(
-            `Test case ${badIndex + 1} needs test_id, function, args (array), and expected.`,
+            `Test case ${badIndex + 1} must meet the API field limits and include test_id, function, args (array), and expected.`,
           );
         }
         if (cases.length > 500) {
@@ -257,6 +269,7 @@ export function NewVerificationPage({
     } else if (sourceCode.length > SOURCE_MAX) {
       nextErrors.sourceCode = "Python source must be 1 MB or smaller.";
     }
+    if (errors.sourceCode) nextErrors.sourceCode = errors.sourceCode;
     if (!Array.isArray(testCases)) {
       nextErrors.testCases = "Test cases must be a JSON array.";
     } else if (testCases.length > 500) {
@@ -265,12 +278,13 @@ export function NewVerificationPage({
       const badIndex = testCases.findIndex((item) => !isTestCase(item));
       if (badIndex >= 0) {
         nextErrors.testCases =
-          `Test case ${badIndex + 1} needs test_id, function, args (array), and expected.`;
+          `Test case ${badIndex + 1} must meet the API field limits and include test_id, function, args (array), and expected.`;
       } else {
         const invalidScopeLink = testCases.findIndex(
           (item) =>
             isRecord(item) &&
             item.sub_requirement_id !== undefined &&
+            item.sub_requirement_id !== null &&
             typeof item.requirement_id !== "string",
         );
         if (invalidScopeLink >= 0) {
@@ -278,6 +292,7 @@ export function NewVerificationPage({
             `Test case ${invalidScopeLink + 1} needs a requirement_id when sub_requirement_id is supplied.`;
         }
       }
+      if (errors.testCases) nextErrors.testCases = errors.testCases;
     }
     if (!isRequirementScopes(requirementScopes)) {
       nextErrors.requirementScopes =
@@ -353,9 +368,8 @@ export function NewVerificationPage({
           <div>
             <strong>Functional test execution is disabled</strong>
             <p>
-              No OS-level sandbox is configured. TrustCode can still analyze the
-              source, but supplied tests will be marked NOT_RUN. Enabling the
-              unsandboxed local option is only appropriate for trusted demo code.
+              A supported Linux Bubblewrap sandbox is unavailable. TrustCode can
+              still analyze the source, but supplied tests will be marked NOT_RUN.
             </p>
           </div>
         </div>
@@ -364,10 +378,10 @@ export function NewVerificationPage({
         <div className="warning-banner" role="status">
           <ShieldCheck size={17} />
           <div>
-            <strong>Trusted local code only</strong>
+            <strong>OS-isolated execution enabled</strong>
             <p>
-              Functional tests are running without filesystem or network
-              isolation. Do not submit hostile or untrusted code.
+              Functional tests run in private filesystem, network, and process
+              namespaces with resource limits.
             </p>
           </div>
         </div>
@@ -455,7 +469,11 @@ export function NewVerificationPage({
                 className="code-input"
                 placeholder={sampleSource}
                 value={sourceCode}
-                onChange={(event) => setSourceCode(event.target.value)}
+                onChange={(event) => {
+                  setSourceCode(event.target.value);
+                  setSourceFilename("");
+                  setErrors((current) => ({ ...current, sourceCode: undefined }));
+                }}
               />
             </div>
             <div className="field-foot">
@@ -496,6 +514,8 @@ export function NewVerificationPage({
               value={testCasesJson}
               onChange={(event) => {
                 setTestCasesJson(event.target.value);
+                setTestFilename("");
+                setErrors((current) => ({ ...current, testCases: undefined }));
                 try {
                   const parsed: unknown = JSON.parse(event.target.value);
                   setTestCaseCount(Array.isArray(parsed) ? parsed.length : 0);
@@ -595,7 +615,7 @@ export function NewVerificationPage({
 
           <div className="privacy-note">
             <ShieldCheck size={17} />
-            <div><strong>Source handling</strong><p>Code is sent to your configured backend and stored only in a temporary working directory for the verification run.</p></div>
+            <div><strong>Source and report handling</strong><p>Source is sent to your configured backend and its working copy is temporary. Generated reports persist on the backend and may contain findings, source excerpts, and test outputs.</p></div>
           </div>
         </aside>
       </form>
