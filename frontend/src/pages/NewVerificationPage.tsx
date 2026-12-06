@@ -100,29 +100,41 @@ function isRequirementScopes(value: unknown): value is Record<string, string[]> 
 }
 
 export function NewVerificationPage({
+  initialPayload,
   onSubmit,
   isRunning,
   backendAvailable,
   executionEnabled,
 }: {
+  initialPayload: VerifyPayload | null;
   onSubmit: (payload: VerifyPayload) => Promise<void>;
   isRunning: boolean;
   backendAvailable: boolean;
   executionEnabled: boolean;
 }) {
-  const [projectName, setProjectName] = useState("");
-  const [requirements, setRequirements] = useState("");
-  const [sourceCode, setSourceCode] = useState("");
-  const [testCasesJson, setTestCasesJson] = useState("[]");
-  const [requirementScopesJson, setRequirementScopesJson] = useState("{}");
-  const [testTimeout, setTestTimeout] = useState(5);
-  const [securityTimeout, setSecurityTimeout] = useState(30);
+  const [projectName, setProjectName] = useState(initialPayload?.project_name ?? "");
+  const [requirements, setRequirements] = useState(initialPayload?.requirements ?? "");
+  const [sourceCode, setSourceCode] = useState(initialPayload?.source_code ?? "");
+  const [testCasesJson, setTestCasesJson] = useState(() =>
+    JSON.stringify(initialPayload?.test_cases ?? [], null, 2),
+  );
+  const [requirementScopesJson, setRequirementScopesJson] = useState(() =>
+    JSON.stringify(initialPayload?.requirement_scopes ?? {}, null, 2),
+  );
+  const [testTimeout, setTestTimeout] = useState(
+    initialPayload?.configuration?.test_timeout ?? 5,
+  );
+  const [securityTimeout, setSecurityTimeout] = useState(
+    initialPayload?.configuration?.security_timeout ?? 30,
+  );
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [sourceFilename, setSourceFilename] = useState("");
   const [testFilename, setTestFilename] = useState("");
-  const [testCaseCount, setTestCaseCount] = useState(0);
+  const [testCaseCount, setTestCaseCount] = useState(
+    initialPayload?.test_cases.length ?? 0,
+  );
   const sourceInput = useRef<HTMLInputElement>(null);
   const testsInput = useRef<HTMLInputElement>(null);
 
@@ -185,7 +197,7 @@ export function NewVerificationPage({
         const badIndex = cases.findIndex((testCase) => !isTestCase(testCase));
         if (badIndex >= 0) {
           throw new Error(
-            `Test case ${badIndex + 1} must meet the API field limits and include test_id, function, args (array), and expected.`,
+            `Test case ${badIndex + 1} exceeds the allowed field limits or is missing test_id, function, args (array), and expected.`,
           );
         }
         if (cases.length > 500) {
@@ -278,7 +290,7 @@ export function NewVerificationPage({
       const badIndex = testCases.findIndex((item) => !isTestCase(item));
       if (badIndex >= 0) {
         nextErrors.testCases =
-          `Test case ${badIndex + 1} must meet the API field limits and include test_id, function, args (array), and expected.`;
+          `Test case ${badIndex + 1} exceeds the allowed field limits or is missing test_id, function, args (array), and expected.`;
       } else {
         const invalidScopeLink = testCases.findIndex(
           (item) =>
@@ -313,7 +325,7 @@ export function NewVerificationPage({
     ]).size;
     if (requestSize > BODY_MAX) {
       nextErrors.sourceCode =
-        "The combined request exceeds the 2.5 MB API limit. Reduce the code or test data.";
+        "The combined request is larger than 2.5 MB. Reduce the source code or test data.";
     }
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
@@ -346,30 +358,30 @@ export function NewVerificationPage({
     <div className="page-stack">
       <PageHeading
         eyebrow="NEW VERIFICATION"
-        title="Verify your Python project"
-        description="Add requirements, source code, and test cases. TrustCode will run its verification pipeline and return traceable results."
+        title="Verify a Python project"
+        description="Submit source code, requirements, and optional test cases for analysis."
         action={
           <button
             className="button button-secondary button-sm"
             type="button"
             onClick={loadDemoScenario}
           >
-            <FlaskConical size={15} /> Load evidence demo
+            <FlaskConical size={15} /> Load example
           </button>
         }
       />
 
       {!backendAvailable && (
-        <ErrorBanner message="The API is currently unavailable. You can prepare this form, but verification requires the backend to be running." />
+        <ErrorBanner message="Analysis is temporarily unavailable. You can prepare this form and try again shortly." />
       )}
       {backendAvailable && !executionEnabled && (
         <div className="warning-banner" role="status">
           <ShieldCheck size={17} />
           <div>
-            <strong>Functional test execution is disabled</strong>
+            <strong>Functional tests are unavailable</strong>
             <p>
-              A supported Linux Bubblewrap sandbox is unavailable. TrustCode can
-              still analyze the source, but supplied tests will be marked NOT_RUN.
+              A secure test environment is unavailable right now. Source checks can
+              still run, but supplied test cases will be marked not run.
             </p>
           </div>
         </div>
@@ -378,10 +390,10 @@ export function NewVerificationPage({
         <div className="warning-banner" role="status">
           <ShieldCheck size={17} />
           <div>
-            <strong>OS-isolated execution enabled</strong>
+            <strong>Functional tests are available</strong>
             <p>
-              Functional tests run in private filesystem, network, and process
-              namespaces with resource limits.
+              Supplied test cases run in an isolated environment with limits on
+              files, network access, and runtime.
             </p>
           </div>
         </div>
@@ -395,7 +407,7 @@ export function NewVerificationPage({
               <div className="section-step">01</div>
               <div>
                 <h2>Project details</h2>
-                <p>Give this verification run a useful name.</p>
+                <p>Name this analysis run.</p>
               </div>
             </div>
             <label className="field-label" htmlFor="project-name">Project name <span className="required-mark">*</span></label>
@@ -405,7 +417,10 @@ export function NewVerificationPage({
               placeholder="e.g. Invoice service"
               value={projectName}
               maxLength={120}
-              onChange={(event) => setProjectName(event.target.value)}
+              onChange={(event) => {
+                setProjectName(event.target.value);
+                setErrors((current) => ({ ...current, projectName: undefined }));
+              }}
               aria-invalid={Boolean(errors.projectName)}
               aria-describedby={errors.projectName ? "project-name-error" : undefined}
             />
@@ -417,7 +432,7 @@ export function NewVerificationPage({
               <div className="section-step">02</div>
               <div>
                 <h2>Requirements</h2>
-                <p>Describe expected behavior in plain language. Separate statements with sentences or new lines.</p>
+                <p>Enter one expected behavior per line or sentence.</p>
               </div>
             </div>
             <label className="field-label" htmlFor="requirements">Natural-language requirements <span className="required-mark">*</span></label>
@@ -427,7 +442,10 @@ export function NewVerificationPage({
               placeholder={"The service calculates the total of all item prices.\nThe service rejects an empty item list."}
               value={requirements}
               maxLength={REQUIREMENTS_MAX}
-              onChange={(event) => setRequirements(event.target.value)}
+              onChange={(event) => {
+                setRequirements(event.target.value);
+                setErrors((current) => ({ ...current, requirements: undefined }));
+              }}
               aria-invalid={Boolean(errors.requirements)}
               aria-describedby={errors.requirements ? "requirements-error" : "requirements-hint"}
             />
@@ -446,7 +464,7 @@ export function NewVerificationPage({
               <div className="section-step">03</div>
               <div>
                 <h2>Python source</h2>
-                <p>Paste your code or upload a Python file. Source is sent to the backend for this run.</p>
+                <p>Paste the source or upload a Python file.</p>
               </div>
             </div>
             <div className="editor-toolbar">
@@ -463,11 +481,14 @@ export function NewVerificationPage({
               </div>
               <textarea
                 aria-label="Python source code"
+                aria-invalid={Boolean(errors.sourceCode)}
+                aria-describedby={errors.sourceCode ? "source-code-error" : "source-code-hint"}
                 spellCheck={false}
                 autoCapitalize="off"
                 autoCorrect="off"
                 className="code-input"
                 placeholder={sampleSource}
+                maxLength={SOURCE_MAX}
                 value={sourceCode}
                 onChange={(event) => {
                   setSourceCode(event.target.value);
@@ -478,9 +499,9 @@ export function NewVerificationPage({
             </div>
             <div className="field-foot">
               {errors.sourceCode ? (
-                <FieldError>{errors.sourceCode}</FieldError>
+                <FieldError id="source-code-error">{errors.sourceCode}</FieldError>
               ) : (
-                <span className="field-hint"><ShieldCheck size={13} /> Python syntax is checked before verification.</span>
+                <span id="source-code-hint" className="field-hint"><ShieldCheck size={13} /> Python syntax is checked before verification.</span>
               )}
               <span className="char-count">{new Blob([sourceCode]).size.toLocaleString()} bytes / {SOURCE_MAX.toLocaleString()}</span>
             </div>
@@ -509,8 +530,11 @@ export function NewVerificationPage({
             )}
             <textarea
               aria-label="JSON test cases"
+              aria-invalid={Boolean(errors.testCases)}
+              aria-describedby={errors.testCases ? "test-cases-error" : "test-cases-hint"}
               spellCheck={false}
               className={`text-area json-editor ${errors.testCases ? "input-invalid" : ""}`}
+              maxLength={TEST_CASES_MAX}
               value={testCasesJson}
               onChange={(event) => {
                 setTestCasesJson(event.target.value);
@@ -525,9 +549,9 @@ export function NewVerificationPage({
               }}
             />
             {errors.testCases ? (
-              <FieldError>{errors.testCases}</FieldError>
+              <FieldError id="test-cases-error">{errors.testCases}</FieldError>
             ) : (
-              <p className="field-hint"><Info size={13} /> Accepted format: a JSON array. Use <code>requirement_id</code> to explicitly map a test.</p>
+              <p id="test-cases-hint" className="field-hint"><Info size={13} /> Accepted format: a JSON array. Use <code>requirement_id</code> to explicitly map a test.</p>
             )}
           </section>
 
@@ -546,7 +570,10 @@ export function NewVerificationPage({
               spellCheck={false}
               className={`text-area json-editor ${errors.requirementScopes ? "input-invalid" : ""}`}
               value={requirementScopesJson}
-              onChange={(event) => setRequirementScopesJson(event.target.value)}
+              onChange={(event) => {
+                setRequirementScopesJson(event.target.value);
+                setErrors((current) => ({ ...current, requirementScopes: undefined }));
+              }}
               aria-invalid={Boolean(errors.requirementScopes)}
               aria-describedby={errors.requirementScopes ? "requirement-scopes-error" : "requirement-scopes-hint"}
             />
@@ -579,7 +606,7 @@ export function NewVerificationPage({
               {isRunning ? <LoaderCircle size={17} className="spin" /> : <Play size={16} fill="currentColor" />}
               {isRunning ? "Verification running…" : "Run verification"}
             </button>
-            <p className="run-note"><ShieldCheck size={14} /> Results come from the TrustCode verification pipeline.</p>
+            <p className="run-note"><ShieldCheck size={14} /> Compare requirements with test outcomes, source findings, and security observations.</p>
           </div>
 
           <div className="config-card">
@@ -608,14 +635,14 @@ export function NewVerificationPage({
                     <small>sec</small>
                   </div>
                 </label>
-                <p>Limits are enforced by the API.</p>
+                <p>Timeouts are capped to keep each analysis within a safe runtime.</p>
               </div>
             )}
           </div>
 
           <div className="privacy-note">
             <ShieldCheck size={17} />
-            <div><strong>Source and report handling</strong><p>Source is sent to your configured backend and its working copy is temporary. Generated reports persist on the backend and may contain findings, source excerpts, and test outputs.</p></div>
+            <div><strong>Source and report handling</strong><p>Your source is sent to the configured analysis service, where a temporary working copy is used. Reports are saved for later access and may include findings, source excerpts, and test outputs.</p></div>
           </div>
         </aside>
       </form>

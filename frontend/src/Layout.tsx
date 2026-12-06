@@ -1,18 +1,18 @@
 import { useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import {
-  ChevronDown,
   ChevronRight,
-  CircleHelp,
   ClipboardCheck,
   Code2,
   FileClock,
   LayoutDashboard,
   Menu,
+  Moon,
   ShieldCheck,
+  Sun,
   X,
 } from "lucide-react";
-import { api, type HealthStatus } from "./api";
+import type { HealthStatus } from "./api";
 
 const navigation = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
@@ -22,15 +22,17 @@ const navigation = [
 
 export function Layout({
   health,
-  healthError,
+  theme,
   notice,
   onApiTokenChange,
+  onThemeChange,
   children,
 }: {
   health: HealthStatus | null;
-  healthError: string | null;
+  theme: "light" | "dark";
   notice?: string | null;
   onApiTokenChange: (token: string) => void;
+  onThemeChange: () => void;
   children: ReactNode;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -39,6 +41,7 @@ export function Layout({
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#main-content">Skip to content</a>
       {mobileOpen && (
         <button
           className="mobile-backdrop"
@@ -64,15 +67,6 @@ export function Layout({
           </button>
         </div>
 
-        <div className="workspace-picker">
-          <div className="workspace-avatar">T</div>
-          <div className="workspace-copy">
-            <strong>Personal workspace</strong>
-            <span>Local environment</span>
-          </div>
-          <ChevronDown size={15} className="workspace-chevron" />
-        </div>
-
         <p className="nav-section-label">WORKSPACE</p>
         <nav className="primary-nav" aria-label="Main navigation">
           {navigation.map((item) => {
@@ -96,20 +90,9 @@ export function Layout({
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="api-card">
-            <div className="api-card-title">
-              <span className={`health-dot ${health ? "health-online" : ""}`} />
-              API status
-              <span className="api-state">
-                {health ? "Connected" : healthError ? "Offline" : "Checking"}
-              </span>
-            </div>
-            <p>
-              {health
-                ? `Pipeline ready · ${health.security_analyzer.available ? "Security scan available" : "Security scan unavailable"} · ${health.code_execution.enabled ? "OS-isolated test execution available" : "test execution disabled (no supported sandbox)"}`
-                : healthError ?? "Checking backend availability"}
-            </p>
-            {health?.authentication_required && (
+          {health?.authentication_required ? (
+            <div className="api-card">
+              <div className="api-card-title">Workspace access</div>
               <form
                 className="api-token-form"
                 onSubmit={(event) => {
@@ -117,7 +100,7 @@ export function Layout({
                   onApiTokenChange(apiToken);
                 }}
               >
-                <label htmlFor="api-access-token">API bearer token</label>
+                <label htmlFor="api-access-token">Session access token</label>
                 <input
                   id="api-access-token"
                   type="password"
@@ -127,23 +110,15 @@ export function Layout({
                   placeholder="Enter token for this session"
                 />
                 <button type="submit">Apply token</button>
-                <small>Held in memory only; requests validate the token.</small>
+                <small>Used for this browser session.</small>
               </form>
-            )}
-            {healthError && (
-              <a href={`${api.baseUrl}/docs`} target="_blank" rel="noreferrer">
-                Open API docs <ChevronRight size={13} />
-              </a>
-            )}
-          </div>
-          <div className="sidebar-footer">
-            <div className="avatar">TC</div>
-            <div className="profile-copy">
-              <strong>TrustCode user</strong>
-              <span>Local project</span>
             </div>
-            <CircleHelp size={17} className="profile-help" />
-          </div>
+          ) : (
+            <div className="sidebar-value-card">
+              <strong>Evidence you can review</strong>
+              <p>Compare each requirement with test results and code findings.</p>
+            </div>
+          )}
         </div>
       </aside>
 
@@ -162,15 +137,19 @@ export function Layout({
             <strong>{getPageName(location.pathname)}</strong>
           </div>
           <div className="topbar-right">
-            <span className="environment-tag">
-              <span className={`health-dot ${health ? "health-online" : ""}`} />
-              {health ? "Backend connected" : "Backend offline"}
-            </span>
-            <div className="topbar-divider" />
-            <div className="topbar-avatar">TC</div>
+            <button
+              className="theme-toggle"
+              type="button"
+              onClick={onThemeChange}
+              aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+              title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+            >
+              {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+              <span>{theme === "dark" ? "Light mode" : "Dark mode"}</span>
+            </button>
           </div>
         </header>
-        <main className="page-content">
+        <main className="page-content" id="main-content">
           {notice && (
             <div className="warning-banner" role="status">
               <ShieldCheck size={17} />
@@ -181,7 +160,7 @@ export function Layout({
         </main>
         <footer className="app-footer">
           <span><Code2 size={14} /> TrustCode</span>
-          <span>Requirement-centred · Evidence-based verification</span>
+          <span>Test behavior. Review evidence. Assess requirements.</span>
         </footer>
       </div>
     </div>

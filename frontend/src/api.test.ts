@@ -305,11 +305,11 @@ describe("TrustCode API client", () => {
     );
   });
 
-  it("reports a useful message when the backend cannot be reached", async () => {
+  it("reports a clear message when the analysis service cannot be reached", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
 
     await expect(api.health()).rejects.toThrow(
-      `Could not connect to TrustCode API at ${api.baseUrl}. Check that the backend is running.`,
+      "TrustCode could not reach the analysis service. Check your connection or try again shortly.",
     );
   });
 });

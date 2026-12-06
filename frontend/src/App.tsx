@@ -16,7 +16,7 @@ import {
   RequirementDetailsPage,
   ResultsPage,
 } from "./pages";
-import { readHistory, saveHistoryItem } from "./storage";
+import { readHistory, readTheme, saveHistoryItem, saveTheme, type Theme } from "./storage";
 import type {
   AnalysisHistoryItem,
   VerificationResult,
@@ -24,15 +24,26 @@ import type {
 
 export default function App() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
-  const [healthError, setHealthError] = useState<string | null>(null);
+  const [theme, setTheme] = useState<Theme>(readTheme);
   const [history, setHistory] = useState<AnalysisHistoryItem[]>(readHistory);
   const [historyWarning, setHistoryWarning] = useState<string | null>(null);
   const [authenticationRevision, setAuthenticationRevision] = useState(0);
   const [running, setRunning] = useState(false);
   const [progressError, setProgressError] = useState<string | null>(null);
   const [activeResult, setActiveResult] = useState<VerificationResult | null>(null);
+  const [submittedPayload, setSubmittedPayload] = useState<VerifyPayload | null>(null);
+  const [restoreDraft, setRestoreDraft] = useState(false);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (restoreDraft) setRestoreDraft(false);
+  }, [restoreDraft]);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    saveTheme(theme);
+  }, [theme]);
 
   useEffect(() => {
     let active = true;
@@ -41,15 +52,11 @@ export default function App() {
         (value) => {
           if (active) {
             setHealth(value);
-            setHealthError(null);
           }
         },
-        (error: unknown) => {
+        () => {
           if (active) {
             setHealth(null);
-            setHealthError(
-              error instanceof Error ? error.message : "API is unavailable.",
-            );
           }
         },
       );
@@ -64,6 +71,7 @@ export default function App() {
 
   const rememberResult = useCallback((result: VerificationResult) => {
     setActiveResult(result);
+    setSubmittedPayload(null);
     const item: AnalysisHistoryItem = {
       analysisId: result.analysis_id,
       reportId: result.report_id,
@@ -71,6 +79,7 @@ export default function App() {
       createdAt: new Date().toISOString(),
       requirementCount: result.requirement_assessments.length,
       status: summarizeStatus(result),
+      trustScore: result.trust_score ?? null,
     };
     const saved = saveHistoryItem(item);
     setHistory(readHistory());
@@ -87,6 +96,7 @@ export default function App() {
   }, []);
 
   async function submitVerification(payload: VerifyPayload) {
+    setSubmittedPayload(payload);
     setRunning(true);
     setProgressError(null);
     setActiveResult(null);
@@ -108,16 +118,16 @@ export default function App() {
   return (
     <Layout
       health={health}
-      healthError={healthError}
+      theme={theme}
       notice={historyWarning}
       onApiTokenChange={updateApiToken}
+      onThemeChange={() => setTheme((current) => current === "dark" ? "light" : "dark")}
     >
       <Routes>
         <Route
           path="/"
           element={
             <DashboardPage
-              health={health}
               history={history}
             />
           }
@@ -126,6 +136,7 @@ export default function App() {
           path="/verify"
           element={
             <NewVerificationPage
+              initialPayload={restoreDraft ? submittedPayload : null}
               onSubmit={submitVerification}
               isRunning={running}
               backendAvailable={Boolean(health)}
@@ -141,7 +152,17 @@ export default function App() {
               error={progressError}
               startedAt={startedAt}
               hasResult={Boolean(activeResult)}
-              onRetry={() => navigate("/verify")}
+              onRetry={() => {
+                if (submittedPayload) {
+                  void submitVerification(submittedPayload);
+                } else {
+                  navigate("/verify");
+                }
+              }}
+              onEditRequest={() => {
+                setRestoreDraft(Boolean(submittedPayload));
+                navigate("/verify");
+              }}
               onOpenResult={() => {
                 if (activeResult) navigate(`/results/${activeResult.analysis_id}`);
               }}

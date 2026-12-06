@@ -1,7 +1,26 @@
 import type { AnalysisHistoryItem } from "./types";
 
 const STORAGE_KEY = "trustcode.analysis-history.v1";
+const THEME_STORAGE_KEY = "trustcode.theme.v1";
 const MAX_HISTORY = 40;
+
+export type Theme = "light" | "dark";
+
+export function readTheme(): Theme {
+  try {
+    return localStorage.getItem(THEME_STORAGE_KEY) === "dark" ? "dark" : "light";
+  } catch {
+    return "light";
+  }
+}
+
+export function saveTheme(theme: Theme): void {
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, theme);
+  } catch {
+    // Theme still applies for the current session when storage is unavailable.
+  }
+}
 
 export function readHistory(): AnalysisHistoryItem[] {
   try {
@@ -39,6 +58,12 @@ function isHistoryItem(value: unknown): value is AnalysisHistoryItem {
     typeof item.projectName === "string" &&
     typeof item.createdAt === "string" &&
     typeof item.requirementCount === "number" &&
-    typeof item.status === "string"
+    typeof item.status === "string" &&
+    (item.trustScore === undefined ||
+      item.trustScore === null ||
+      (typeof item.trustScore === "number" &&
+        Number.isFinite(item.trustScore) &&
+        item.trustScore >= 0 &&
+        item.trustScore <= 100))
   );
 }

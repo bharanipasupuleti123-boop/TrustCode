@@ -46,7 +46,7 @@ export interface Evidence {
   requirement_id: string | null;
   evidence_type: string;
   source_tool: string | null;
-  source_tool_version?: string;
+  source_tool_version?: string | null;
   finding: string | null;
   relationship: string;
   file: string | null;
@@ -118,6 +118,8 @@ export interface VerificationResult {
   requirement_mappings: RequirementMappingResult;
   normalized_evidence: Evidence[];
   requirement_assessments: RequirementAssessment[];
+  trust_score?: number | null;
+  trust_score_note?: string;
   errors: string[];
   warnings: string[];
   reports: {
@@ -227,6 +229,7 @@ export interface AnalysisHistoryItem {
   createdAt: string;
   requirementCount: number;
   status: string;
+  trustScore?: number | null;
 }
 
 export interface ApiErrorPayload {

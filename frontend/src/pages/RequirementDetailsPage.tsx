@@ -35,7 +35,7 @@ export function RequirementDetailsPage({
     return <div className="page-stack"><PageHeading eyebrow="REQUIREMENT DETAILS" title="Unable to load evidence" /><ErrorBanner message={error} /></div>;
   }
   if (!result) {
-    return <div className="page-stack"><PageHeading eyebrow="REQUIREMENT DETAILS" title="Loading requirement" /><div className="loading-card">Loading requirement and evidence from the backend…</div></div>;
+    return <div className="page-stack"><PageHeading eyebrow="REQUIREMENT DETAILS" title="Loading requirement" /><div className="loading-card">Loading requirement and evidence…</div></div>;
   }
 
   const requirement = result.requirement_assessments.find(
@@ -104,7 +104,7 @@ export function RequirementDetailsPage({
             </div>
           )}
         </Panel>
-        <Panel title="Evidence summary" description="Relationships are derived from normalized pipeline evidence.">
+        <Panel title="Evidence summary" description="See how each test result or code finding relates to this requirement.">
           <div className="evidence-summary-list">
             <EvidenceSummary icon={<CheckCircle2 size={17} />} label="Supporting" value={supporting.length} tone="green" />
             <EvidenceSummary icon={<XCircle size={17} />} label="Contradicting" value={contradicting.length} tone="red" />
@@ -200,7 +200,7 @@ function EvidenceSection({ evidence, empty }: { evidence: Evidence[]; empty: str
       {evidence.map((item, index) => (
         <div className="evidence-row" key={item.evidence_id ?? index}>
           <div className="evidence-icon"><Link2 size={15} /></div>
-          <div className="evidence-copy"><strong>{item.finding ?? "Finding text unavailable"}</strong><span>{item.evidence_id} · {item.source_tool ?? "Analyzer"}{item.sub_requirement_id ? ` · scope ${item.sub_requirement_id}` : ""}{item.file ? ` · ${item.file}` : ""}{item.line_start ? `:${item.line_start}` : ""}</span></div>
+          <div className="evidence-copy"><strong>{item.finding ?? "Finding text unavailable"}</strong><span>{item.evidence_id} · {item.source_tool ?? "Analyzer"}{item.sub_requirement_id ? ` · scope ${item.sub_requirement_id}` : ""}{item.file ? ` · ${item.file}` : ""}{typeof item.line_start === "number" ? `:${item.line_start}` : ""}</span></div>
           <StatusBadge status={item.relationship} small />
         </div>
       ))}

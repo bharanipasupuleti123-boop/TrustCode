@@ -357,13 +357,23 @@ def _run_verification(request_data: VerifyRequest) -> dict[str, Any]:
                 "sub_requirements": requirement.get("sub_requirements", []),
             },
         )
+    json_report = generate_json_report(
+        requirement_records,
+        normalized_evidence,
+        pipeline_result["requirement_assessments"],
+        report_metadata,
+    )
+    report_document = json.loads(json_report)
+    report_statuses = {
+        item["requirement_id"]: item["status"]
+        for item in report_document["requirements"]
+    }
+    for assessment in assessment_records:
+        assessment["status"] = report_statuses.get(
+            assessment["requirement_id"], assessment["status"],
+        )
     Path(pipeline_result["json_report_path"]).write_text(
-        generate_json_report(
-            requirement_records,
-            normalized_evidence,
-            pipeline_result["requirement_assessments"],
-            report_metadata,
-        ),
+        json_report,
         encoding="utf-8",
     )
     Path(pipeline_result["html_report_path"]).write_text(
@@ -386,6 +396,8 @@ def _run_verification(request_data: VerifyRequest) -> dict[str, Any]:
         "requirement_mappings": pipeline_result["requirement_mappings"],
         "normalized_evidence": normalized_evidence,
         "requirement_assessments": assessment_records,
+        "trust_score": report_document["trust_score"],
+        "trust_score_note": report_document["trust_score_note"],
         "errors": pipeline_result["errors"],
         "warnings": pipeline_result["warnings"],
         "reports": {

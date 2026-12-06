@@ -2,21 +2,20 @@
 
 ## FastAPI backend
 
-Install the API dependencies and start the development server from the
-repository root:
+Open PowerShell in the repository root. Create a Python virtual environment,
+install the backend packages, and start the local API:
 
 ```powershell
-python -m pip install -r requirements.txt
-python -m uvicorn backend.api.app:app --reload --host 127.0.0.1 --port 8000
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn backend.api.app:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Functional test execution is enabled only on Linux hosts with Bubblewrap
-(`bwrap`) available, a Python runtime under `/usr`, and the TrustCode
-installation outside `/usr`. On other platforms or when Bubblewrap is
-unavailable, test cases are reported as `NOT_RUN`; analysis continues without
-executing submitted code. Installing Bubblewrap is an operating-system setup
-step, not a Python dependency. There is no environment flag that enables
-unsandboxed execution.
+The API listens on `http://127.0.0.1:8000`. Keep this terminal open while
+using the frontend. Functional tests run only when the host can establish the
+configured isolated execution environment. Otherwise they are reported as
+`NOT_RUN`; the remaining analysis can still complete. There is no setting that
+enables unsandboxed execution.
 
 The API remains loopback-only. For additional protection against other local
 clients, set `TRUSTCODE_API_TOKEN` to a random secret of at least 32 characters;
@@ -50,26 +49,25 @@ to untrusted clients.
 
 ### Untrusted-code execution boundary
 
-On supported Linux hosts, each test runs in a Bubblewrap worker with private
-user, process, network, IPC, and UTS namespaces. The sandbox exposes the
-read-only `/usr` runtime and required system libraries, a read-only worker
-script, a private writable job workspace, and a private temporary filesystem;
-the host home, repository, environment secrets, and network are not mounted or
-inherited. Worker processes run with CPU, address-space, file-size, open-file,
-process-count, and core-dump limits. Wall-clock timeouts kill the sandbox
-process group; Bubblewrap's PID namespace, `--as-pid-1`, and `--die-with-parent`
-contain descendants that detach with `setsid()` or fork. A 120-second aggregate
-execution budget bounds each verification request, in addition to the
-per-test timeout. If Bubblewrap cannot establish the namespaces, the worker
-fails without executing submitted code.
+On supported hosts, each test runs in an isolated worker with private user,
+process, network, IPC, and UTS namespaces. The worker exposes the read-only
+runtime and required system libraries, a read-only worker script, a private
+writable job workspace, and a private temporary filesystem; the host home,
+repository, environment secrets, and network are not mounted or inherited.
+Worker processes run with CPU, address-space, file-size, open-file,
+process-count, and core-dump limits. Wall-clock timeouts kill the isolated
+process group, and its process namespace contains detached or forked children.
+A 120-second aggregate execution budget bounds each verification request, in
+addition to the per-test timeout. If isolation cannot be established, the
+worker fails without executing submitted code.
 
 The API still accepts only bounded JSON source and test inputs, has a
 two-verification concurrency limit by default, uses private per-run temporary
 directories, and rejects non-loopback clients. Loopback-only access is not
-authentication. Bubblewrap availability alone does not make the API suitable
-for every production threat model; use a separately managed sandbox service
-or microVM for stronger isolation and external aggregate resource quotas. Do
-not mount host credentials or a container runtime socket into the service.
+authentication. An isolated runner alone does not make the API suitable for
+every production threat model; use a separately managed sandbox service or
+microVM for stronger isolation and external aggregate resource quotas. Do not
+mount host credentials or a container runtime socket into the service.
 
 ### Routes
 
@@ -126,19 +124,187 @@ two and can be changed with `TRUSTCODE_MAX_CONCURRENT_VERIFICATIONS`.
 
 ## React frontend
 
-Start the backend as above, then open a second PowerShell window and run:
+With the backend still running, open a second PowerShell window and start the
+frontend:
 
 ```powershell
-Set-Location frontend
+Set-Location .\frontend
 npm ci
 npm run dev
 ```
 
-Open `http://localhost:5173`. The frontend connects to
-`http://127.0.0.1:8000` by default. To use a different backend, create
+Run `npm ci` the first time or after dependency changes. For later starts,
+`npm run dev` is enough. Open `http://localhost:5173`; the frontend connects to
+`http://127.0.0.1:8000` by default. To use a different API origin, create
 `frontend/.env.local` from `frontend/.env.example` and set
 `VITE_API_BASE_URL` to the backend origin. The Vite development origin is
 `http://localhost:5173`, which is included in the API's default CORS list.
+
+### Run a verification in the app
+
+1. Confirm the backend terminal is still running.
+2. Open `http://localhost:5173` and select **New verification**.
+3. Enter a project name, requirements, Python source code, and test cases as a
+   JSON array. Test cases must include a `test_id`, `function`, `args` array,
+   and `expected` value. Include the matching `requirement_id` to associate each
+   case with a requirement.
+4. Submit the verification. Review the requirement outcomes, functional test
+   statuses, evidence, and Trust Score on the results page.
+5. Open **Reports** to revisit saved reports or download the JSON report.
+
+The API health endpoint is available at `http://127.0.0.1:8000/api/health`.
+In PowerShell, inspect it with:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/api/health | ConvertTo-Json -Depth 5
+```
+
+### Trust Score
+
+The Trust Score averages requirements with conclusive evidence: `SATISFIED` is
+100, `PARTIALLY_SATISFIED` is 50, and `NOT_SATISFIED` is 0. `UNKNOWN`
+requirements are excluded. The score is `N/A` when no requirement has a
+conclusive outcome. For example, one satisfied requirement and one unknown
+requirement produce a score of 100 based on one of two requirements.
+
+### Example project with mapped test cases
+
+Use this sample in **New verification**. The four requirement sentences map in
+order to `REQ-001` through `REQ-004`:
+
+**Requirements**
+
+```text
+The normalize_sku function trims surrounding whitespace and converts a product code to uppercase.
+The calculate_line_total function multiplies unit_price by quantity and rounds the result to two decimal places.
+The calculate_order_total function applies a percentage discount to the sum of item totals and rounds the result to two decimal places.
+The validate_order function returns false for an empty order or any item with a nonpositive quantity or negative unit price.
+```
+
+**Source code**
+
+```python
+def normalize_sku(value):
+    if not isinstance(value, str):
+        raise TypeError("SKU must be a string.")
+    return value.strip().upper()
+
+
+def calculate_line_total(unit_price, quantity):
+    return round(unit_price * quantity, 2)
+
+
+def calculate_order_total(items, discount_percent=0):
+    if not 0 <= discount_percent <= 100:
+        raise ValueError("Discount must be between 0 and 100.")
+
+    subtotal = sum(
+        calculate_line_total(item["unit_price"], item["quantity"])
+        for item in items
+    )
+    return round(subtotal * (1 - discount_percent / 100), 2)
+
+
+def validate_order(items):
+    if not isinstance(items, list) or not items:
+        return False
+
+    for item in items:
+        if not isinstance(item, dict):
+            return False
+
+        quantity = item.get("quantity")
+        unit_price = item.get("unit_price")
+
+        if not isinstance(quantity, int) or isinstance(quantity, bool) or quantity <= 0:
+            return False
+        if not isinstance(unit_price, (int, float)) or isinstance(unit_price, bool):
+            return False
+        if unit_price < 0:
+            return False
+
+    return True
+```
+
+**Test cases** (paste into the JSON test cases field):
+
+```json
+[
+  {
+    "test_id": "ORDER-SKU-001",
+    "requirement_id": "REQ-001",
+    "function": "normalize_sku",
+    "args": ["  ab-104  "],
+    "expected": "AB-104"
+  },
+  {
+    "test_id": "ORDER-LINE-001",
+    "requirement_id": "REQ-002",
+    "function": "calculate_line_total",
+    "args": [12.5, 4],
+    "expected": 50.0
+  },
+  {
+    "test_id": "ORDER-TOTAL-001",
+    "requirement_id": "REQ-003",
+    "function": "calculate_order_total",
+    "args": [
+      [
+        {"unit_price": 12.5, "quantity": 2},
+        {"unit_price": 3.5, "quantity": 4}
+      ],
+      10
+    ],
+    "expected": 35.1
+  },
+  {
+    "test_id": "ORDER-TOTAL-002",
+    "requirement_id": "REQ-003",
+    "function": "calculate_order_total",
+    "args": [
+      [
+        {"unit_price": 12.5, "quantity": 2},
+        {"unit_price": 3.5, "quantity": 4}
+      ],
+      0
+    ],
+    "expected": 39.0
+  },
+  {
+    "test_id": "ORDER-VALID-001",
+    "requirement_id": "REQ-004",
+    "function": "validate_order",
+    "args": [[{"unit_price": 12.5, "quantity": 2}]],
+    "expected": true
+  },
+  {
+    "test_id": "ORDER-EMPTY-001",
+    "requirement_id": "REQ-004",
+    "function": "validate_order",
+    "args": [[]],
+    "expected": false
+  },
+  {
+    "test_id": "ORDER-QUANTITY-001",
+    "requirement_id": "REQ-004",
+    "function": "validate_order",
+    "args": [[{"unit_price": 12.5, "quantity": 0}]],
+    "expected": false
+  },
+  {
+    "test_id": "ORDER-PRICE-001",
+    "requirement_id": "REQ-004",
+    "function": "validate_order",
+    "args": [[{"unit_price": -2, "quantity": 1}]],
+    "expected": false
+  }
+]
+```
+
+When all four requirements have passing mapped test evidence, this example
+should produce `100/100`. If the test runner cannot execute cases on the
+current host, the results will show `NOT_RUN`; a run with no conclusive
+requirement outcomes has a Trust Score of `N/A`.
 
 Create a production bundle with `npm run build`; preview it with
 `npm run preview`. Run frontend tests with `npm test`.
@@ -146,15 +312,17 @@ Create a production bundle with `npm run build`; preview it with
 Run all unit and API tests:
 
 ```powershell
-python -m pytest -q
+# Run these commands from the repository root.
+.\.venv\Scripts\python.exe -m pip install pytest
+.\.venv\Scripts\python.exe -m pytest -q
 ```
 
 ### Real pipeline demonstration
 
 On the New Verification page, choose **Load evidence demo** and submit it to
-the running backend. Functional cases execute only on supported Linux hosts
-where Bubblewrap isolation is available; otherwise they are honestly reported
-as `NOT_RUN` while static analysis and the other pipeline stages continue. The
+the running API. Functional cases execute only when the configured isolated
+runner is available; otherwise they are reported as `NOT_RUN` while static
+analysis and the other analysis stages continue. The
 fixture is also available at
 [`frontend/examples/evidence-demo.json`](frontend/examples/evidence-demo.json).
 It includes a passing total test, a user lookup with only one of two declared

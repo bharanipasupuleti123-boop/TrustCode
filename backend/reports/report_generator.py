@@ -46,6 +46,11 @@ _VALID_STATUSES = {
     "NOT_SATISFIED",
     "UNKNOWN",
 }
+_TRUST_SCORE_POINTS = {
+    "SATISFIED": 100,
+    "PARTIALLY_SATISFIED": 50,
+    "NOT_SATISFIED": 0,
+}
 _REPORT_SCHEMA_VERSION = "2.0"
 _STATUS_ORDER = (
     "SATISFIED",
@@ -724,7 +729,7 @@ def generate_report(
             "Verdicts reflect only the supplied requirements, test cases, source, "
             "and analyzer outputs; they are not proof of correctness."
         ),
-        "No aggregate Trust Score is computed because no agreed scoring method is configured.",
+        "The Trust Score summarizes requirement verdicts; it is not a measure of code quality or a security guarantee.",
     ]
     if _text(metadata.get("original_requirements")) is None:
         limitations.append(
@@ -769,6 +774,19 @@ def generate_report(
         "error_count": len(errors),
         "warning_count": len(warnings),
     }
+    scored_requirements = [
+        item for item in report_requirements
+        if item["status"] in _TRUST_SCORE_POINTS
+    ]
+    trust_score = (
+        int(
+            sum(_TRUST_SCORE_POINTS[item["status"]] for item in scored_requirements)
+            / len(scored_requirements)
+            + 0.5,
+        )
+        if scored_requirements
+        else None
+    )
     report = {
         "report_schema_version": _REPORT_SCHEMA_VERSION,
         "project_id": project_id,
@@ -806,9 +824,9 @@ def generate_report(
         "analyzer_statuses": _json_safe(analyzer_statuses),
         "limitations": limitations,
         "recommended_next_actions": recommended_next_actions,
-        "trust_score": None,
+        "trust_score": trust_score,
         "trust_score_note": (
-            "No agreed scoring implementation is available; no Trust Score is reported."
+            "Average of requirements with conclusive evidence: satisfied = 100, partially satisfied = 50, and not satisfied = 0. Unknown or unverified requirements are excluded. N/A means no requirement had a conclusive outcome. This is an evidence summary for the submitted requirements, not a general code quality or security rating."
         ),
     }
     # Validate immediately so callers never receive an unserializable report.
@@ -1186,7 +1204,7 @@ def generate_html_report(
         ".hero,.panel,.requirement-card{background:var(--panel);border:1px solid var(--line);"
         "border-radius:12px;box-shadow:0 3px 14px rgba(30,48,75,.045)}"
         ".hero{padding:24px;margin-bottom:16px}.hero-meta{color:var(--muted);font-size:12px}"
-        ".panel{padding:20px;margin:16px 0}.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));"
+        ".panel{padding:20px;margin:16px 0}.metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));"
         "gap:12px;margin:16px 0}.metric{background:#fff;border:1px solid var(--line);"
         "border-radius:10px;padding:14px}.metric strong{display:block;font-size:23px}"
         ".metric span,.muted,.empty{color:var(--muted)}pre{white-space:pre-wrap;overflow-wrap:anywhere;"
@@ -1233,9 +1251,11 @@ def generate_html_report(
         f'{ "%" if coverage["evidence_coverage_percent"] is not None else ""}</strong><span>Requirements with evidence</span></div>'
         f'<div class="metric"><strong>{summary["functional_test_count"]}</strong><span>Functional test results</span></div>'
         f'<div class="metric"><strong>{summary["evidence_record_count"]}</strong><span>Total evidence records</span></div>'
+        f'<div class="metric"><strong>{_html_escape(report["trust_score"] if report["trust_score"] is not None else "N/A")}{"/100" if report["trust_score"] is not None else ""}</strong><span>Trust score</span></div>'
         "</section>"
         '<section class="panel"><h2>Overall analysis summary</h2>'
         f"<p><strong>Analysis status:</strong> {_html_escape(summary['analysis_status'])}</p>"
+        f"<p><strong>Trust score method:</strong> {_html_escape(report['trust_score_note'])}</p>"
         f"<p>{summary['requirements_with_evidence']} of {summary['requirement_count']} "
         "requirements have associated evidence; this is evidence coverage, not a correctness score.</p>"
         '<div class="split"><div><h3>Requirement verdict distribution</h3>'

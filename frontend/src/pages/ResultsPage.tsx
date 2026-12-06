@@ -9,10 +9,10 @@ import {
   CircleHelp,
   FileCode2,
   FileText,
+  LoaderCircle,
   Shield,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   XCircle,
 } from "lucide-react";
 import {
@@ -58,11 +58,14 @@ export function ResultsPage({
     return <div className="page-stack"><PageHeading eyebrow="RESULTS" title="Unable to load analysis" /><ErrorBanner message={error} /><Link className="button button-secondary" to="/reports">Go to report history</Link></div>;
   }
   if (!result) {
-    return <div className="page-stack"><PageHeading eyebrow="RESULTS" title="Loading analysis" /><div className="loading-card"><span className="spin"><Sparkles size={20} /></span>Retrieving actual verification result from the backend…</div></div>;
+    return <div className="page-stack"><PageHeading eyebrow="RESULTS" title="Loading analysis" /><div className="loading-card"><LoaderCircle size={20} className="spin" />Loading analysis…</div></div>;
   }
 
   const requirements = result.requirement_assessments ?? [];
   const counts = statusCounts(requirements.map((item) => item.status));
+  const assessedRequirementCount = requirements.filter(
+    (item) => item.status !== "UNKNOWN",
+  ).length;
   const tests = result.raw_analyzer_results?.functional ?? [];
   const testCounts = {
     passed: tests.filter((test) => test.status === "PASSED").length,
@@ -70,6 +73,13 @@ export function ResultsPage({
     errors: tests.filter((test) => ["ERROR", "TIMEOUT"].includes(test.status)).length,
     notRun: tests.filter((test) => test.status === "NOT_RUN").length,
   };
+  const trustScoreDetail = result.trust_score != null
+    ? `Based on ${assessedRequirementCount} of ${requirements.length} requirements`
+    : tests.length > 0 && testCounts.notRun === tests.length
+      ? "Functional tests were not run on this host"
+      : requirements.length > 0
+        ? "No conclusive requirement outcomes"
+        : "No requirement assessments returned";
   const securityResult = result.raw_analyzer_results?.security;
   const securityFindings = securityResult?.findings ?? [];
   const staticFindings = result.raw_analyzer_results?.static ?? [];
@@ -87,7 +97,7 @@ export function ResultsPage({
       <PageHeading
         eyebrow="VERIFICATION RESULTS"
         title={result.project_name}
-        description={`Run ${result.analysis_id} · Actual output from the TrustCode verification pipeline`}
+        description={`Run ${result.analysis_id} · Requirement outcomes and code findings`}
         action={
           <div className="heading-button-row">
             <button type="button" className="button button-secondary button-sm" onClick={() => void downloadJsonReport(result.report_id)}>
@@ -107,22 +117,25 @@ export function ResultsPage({
         </div>
       )}
       {result.warnings.length > 0 && (
-        <div className="warning-banner"><AlertTriangle size={17} /><div><strong>Pipeline warnings</strong>{result.warnings.map((message, index) => <p key={`${index}-${message}`}>{message}</p>)}</div></div>
+        <div className="warning-banner"><AlertTriangle size={17} /><div><strong>Analysis warnings</strong>{result.warnings.map((message, index) => <p key={`${index}-${message}`}>{message}</p>)}</div></div>
       )}
 
       <section className="result-overview">
         <div className="overall-status-card">
           <div className="overall-status-icon"><ShieldCheck size={23} /></div>
           <div>
-            <span>Requirement coverage</span>
-            <strong>{requirements.length ? `${Math.round((counts.satisfied / requirements.length) * 100)}%` : "—"}</strong>
-            <small>{requirements.length ? `${counts.satisfied} of ${requirements.length} satisfied` : "No requirement assessments returned"}</small>
+            <span>Overall trust score</span>
+            <strong>{result.trust_score == null ? "N/A" : `${result.trust_score}/100`}</strong>
+            <small>{trustScoreDetail}</small>
           </div>
         </div>
         <ResultMetric label="Requirements" value={requirements.length} detail={`${counts.partial} partial · ${counts.notSatisfied} unmet · ${counts.unknown} unknown`} icon={<FileText size={18} />} />
         <ResultMetric label="Functional tests" value={tests.length} detail={`${testCounts.passed} passed · ${testCounts.failed} failed · ${testCounts.errors} errors · ${testCounts.notRun} not run`} icon={<CheckCircle2 size={18} />} />
         <ResultMetric label="Analyzer findings" value={securityFindings.length + staticFindings.length} detail={`${securityFindings.length} security · ${staticFindings.length} static`} icon={<ShieldAlert size={18} />} />
       </section>
+      <p className="trust-score-note">
+        {result.trust_score_note ?? "Score method: satisfied = 100, partly satisfied = 50, and not satisfied = 0. Unverified requirements are excluded; N/A means no requirement had a conclusive outcome."}
+      </p>
 
       <Panel
         title="Requirement-to-code mapping"
@@ -133,7 +146,7 @@ export function ResultsPage({
           <EmptyState
             icon={<FileCode2 size={21} />}
             title="Code mapping unavailable"
-            description={mapping?.error ?? "The API did not return requirement mapping results."}
+            description={mapping?.error ?? "No requirement-to-code matches are available for this run."}
           />
         ) : mapping.mappings.length === 0 ? (
           <EmptyState
@@ -177,7 +190,7 @@ export function ResultsPage({
           className="requirements-panel"
         >
           {requirements.length === 0 ? (
-            <EmptyState icon={<CircleHelp size={22} />} title="No requirement assessments" description="The API returned no assessments for this run. Check the pipeline response and request requirements." />
+            <EmptyState icon={<CircleHelp size={22} />} title="No requirement assessments" description="No requirement outcomes are available for this run. Review the submitted requirements and try another analysis." />
           ) : (
             <div className="requirement-table-wrap">
               <table className="data-table">
@@ -198,11 +211,6 @@ export function ResultsPage({
             <AnalyzerRow label="Static analysis" summary={result.analyzer_summaries.static} icon={<FileCode2 size={17} />} />
             <AnalyzerRow label="Security analysis" summary={result.analyzer_summaries.security} icon={<Shield size={17} />} />
             <AnalyzerRow label="Requirement mapping" summary={mappingSummary} icon={<FileCode2 size={17} />} />
-            <div className="analyzer-row">
-              <div className="analyzer-icon"><Sparkles size={17} /></div>
-              <div className="analyzer-copy"><strong>Code quality</strong><span>Not provided by the current pipeline</span></div>
-              <span className="not-configured">Not configured</span>
-            </div>
           </div>
           {securityResult?.error_message && (
             <div className="analyzer-message"><ShieldAlert size={15} /><span>{securityResult.error_message}</span></div>
@@ -213,7 +221,7 @@ export function ResultsPage({
       <div className="results-grid results-grid-equal">
         <Panel title="Functional test results" description={`${tests.length} test case${tests.length === 1 ? "" : "s"} returned by the runner`} className="test-results-panel">
           {tests.length === 0 ? (
-            <EmptyState icon={<CheckCircle2 size={21} />} title="No functional tests submitted" description="This run did not include test cases. The requirement status is based on the evidence the pipeline actually returned." />
+            <EmptyState icon={<CheckCircle2 size={21} />} title="No functional tests submitted" description="This run did not include test cases. Requirement outcomes reflect the evidence available for this run." />
           ) : (
             <div className="compact-list">
               {tests.map((test, index) => <TestResultRow key={`${test.test_id ?? "test"}-${index}`} test={test} />)}
@@ -225,7 +233,7 @@ export function ResultsPage({
             <EmptyState
               icon={<ShieldCheck size={21} />}
               title={securityResult?.status === "COMPLETED" ? "No findings reported" : "Security scan unavailable"}
-              description={securityResult?.status === "COMPLETED" ? "The analyzer completed and returned no security findings. This is not a guarantee of security." : securityResult?.error_message ?? "No security findings were returned by the API."}
+              description={securityResult?.status === "COMPLETED" ? "No security findings were reported. This does not guarantee the code is secure." : securityResult?.error_message ?? "No security findings are available for this run."}
             />
           ) : <EvidenceList findings={securityFindings} />}
         </Panel>
@@ -246,7 +254,7 @@ export function ResultsPage({
           <EmptyState
             icon={<CircleHelp size={21} />}
             title="No normalized evidence"
-            description="The pipeline returned no evidence records. Requirements without supporting evidence remain UNKNOWN."
+            description="No evidence records are available. Requirements without supporting evidence remain unverified."
           />
         ) : (
           <EvidenceList findings={result.normalized_evidence} />
@@ -340,7 +348,7 @@ function TestResultRow({ test }: { test: TestResult }) {
       </div>
       <div className="test-result-copy">
         <strong>{test.test_id ?? "Unnamed test"}</strong>
-        <span>{test.requirement_id ?? "Unmapped requirement"}{test.sub_requirement_id ? ` · scope ${test.sub_requirement_id}` : ""}{test.execution_duration_seconds ? ` · ${test.execution_duration_seconds.toFixed(3)}s` : ""}</span>
+        <span>{test.requirement_id ?? "Unmapped requirement"}{test.sub_requirement_id ? ` · scope ${test.sub_requirement_id}` : ""} · {test.execution_duration_seconds.toFixed(3)}s</span>
         {test.error_message && <small>{test.error_message}</small>}
       </div>
       <StatusBadge status={test.status} small />
@@ -360,7 +368,7 @@ function EvidenceList({
           <div className="evidence-icon"><FileCode2 size={15} /></div>
           <div className="evidence-copy">
             <strong>{item.finding ?? "Finding text unavailable"}</strong>
-            <span>{item.evidence_id ? `${item.evidence_id} · ` : ""}{item.source_tool ?? "Analyzer"}{item.requirement_id ? ` · ${item.requirement_id}` : ""}{item.sub_requirement_id ? ` · scope ${item.sub_requirement_id}` : ""}{item.file ? ` · ${item.file}` : ""}{item.line_start ? `:${item.line_start}` : ""}{item.confidence ? ` · ${item.confidence} confidence` : ""}</span>
+            <span>{item.evidence_id ? `${item.evidence_id} · ` : ""}{item.source_tool ?? "Analyzer"}{item.requirement_id ? ` · ${item.requirement_id}` : ""}{item.sub_requirement_id ? ` · scope ${item.sub_requirement_id}` : ""}{item.file ? ` · ${item.file}` : ""}{typeof item.line_start === "number" ? `:${item.line_start}` : ""}{item.confidence ? ` · ${item.confidence} confidence` : ""}</span>
           </div>
           {item.relationship && <StatusBadge status={item.relationship} small />}
           {item.severity && <span className={`severity severity-${item.severity.toLowerCase()}`}>{item.severity}</span>}

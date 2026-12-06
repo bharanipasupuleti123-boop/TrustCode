@@ -8,24 +8,25 @@ import {
   Clock3,
   FileCheck2,
   GitBranch,
+  GitMerge,
   ListChecks,
   LoaderCircle,
+  RefreshCw,
   ScanSearch,
   Shield,
-  Sparkles,
   Workflow,
 } from "lucide-react";
 import { ErrorBanner, PageHeading } from "../components";
 
 const stages = [
-  { title: "Requirements extraction", detail: "Split the submitted text into requirement records.", icon: ListChecks },
-  { title: "Requirement mapping", detail: "Match keywords to AST locations for navigation (not proof).", icon: GitBranch },
-  { title: "Functional tests", detail: "Execute the supplied test cases in worker processes.", icon: CheckCircle2 },
-  { title: "Static analysis", detail: "Inspect Python source structure without executing it.", icon: ScanSearch },
-  { title: "Security analysis", detail: "Run the configured security analyzer when available.", icon: Shield },
-  { title: "Evidence normalization", detail: "Normalize analyzer output into shared evidence records.", icon: Workflow },
-  { title: "Evidence fusion", detail: "Assess each requirement from explicitly mapped evidence.", icon: Sparkles },
-  { title: "Report generation", detail: "Create traceable JSON and HTML reports.", icon: FileCheck2 },
+  { title: "Organize requirements", detail: "Break the submitted text into individual checks.", icon: ListChecks },
+  { title: "Find related code", detail: "Show source locations that may relate to each requirement.", icon: GitBranch },
+  { title: "Run functional tests", detail: "Compare supplied test cases with actual results.", icon: CheckCircle2 },
+  { title: "Inspect source code", detail: "Check Python source for code quality issues.", icon: ScanSearch },
+  { title: "Review security findings", detail: "Look for known risky code patterns.", icon: Shield },
+  { title: "Link the evidence", detail: "Connect test outcomes and findings to requirements.", icon: Workflow },
+  { title: "Assess requirements", detail: "Summarize what the available evidence supports.", icon: GitMerge },
+  { title: "Prepare your report", detail: "Create a report with outcomes and supporting evidence.", icon: FileCheck2 },
 ];
 
 export function ProgressPage({
@@ -34,6 +35,7 @@ export function ProgressPage({
   startedAt,
   hasResult,
   onRetry,
+  onEditRequest,
   onOpenResult,
 }: {
   isRunning: boolean;
@@ -41,6 +43,7 @@ export function ProgressPage({
   startedAt: number | null;
   hasResult: boolean;
   onRetry: () => void;
+  onEditRequest: () => void;
   onOpenResult: () => void;
 }) {
   const [now, setNow] = useState(Date.now());
@@ -62,10 +65,10 @@ export function ProgressPage({
         title={isRunning ? "Verification in progress" : error ? "Verification could not complete" : "No active verification"}
         description={
           isRunning
-            ? "Your request is being processed by the TrustCode backend."
+            ? "TrustCode is checking the submitted requirements, code, and test cases."
             : error
-              ? "The API returned an error. Review the message and try again."
-              : "Start a verification from the project form to see its execution status."
+              ? "The analysis could not be completed. Review the message below, then retry or edit your submission."
+              : "Start an analysis to review its requirement outcomes."
         }
       />
 
@@ -76,16 +79,16 @@ export function ProgressPage({
           {isRunning ? <LoaderCircle size={23} className="spin" /> : error ? <AlertCircle size={23} /> : <Clock3 size={23} />}
         </div>
         <div className="progress-summary-text">
-          <strong>{isRunning ? "Waiting for the backend response" : error ? "No result was saved for this request" : "Ready when you are"}</strong>
+          <strong>{isRunning ? "Analysis in progress" : error ? "No result was saved for this request" : "Ready when you are"}</strong>
           <span>
             {isRunning
-              ? `Elapsed time: ${elapsed}s · The API returns results after the pipeline completes.`
+              ? `Elapsed time: ${elapsed}s · Results will appear when the analysis is complete.`
               : error
-                ? "Your source is not retained by the frontend."
+                ? "Your submission is ready to retry or edit."
                 : "Submit requirements and Python source to begin."}
           </span>
         </div>
-        {!isRunning && (
+        {!isRunning && !error && (
           <Link className="button button-secondary button-sm" to="/verify">
             <ArrowLeft size={15} /> New verification
           </Link>
@@ -94,24 +97,21 @@ export function ProgressPage({
 
       <div className="stage-disclaimer">
         <Circle size={15} />
-        The current API does not stream internal stage events. Stage indicators remain unconfirmed until a complete result is returned; no percentage or stage completion is inferred.
+        The steps below describe what is checked. Final outcomes and evidence appear when the analysis is complete.
       </div>
 
-      <section className="stage-list" aria-label="Verification pipeline stages">
-        {stages.map((stage, index) => {
+      <section className="stage-list" aria-label="What this analysis covers">
+        {stages.map((stage) => {
           const Icon = stage.icon;
           return (
             <div className="stage-row" key={stage.title}>
-              <div className={`stage-indicator ${isRunning && index === 0 ? "stage-indicator-active" : ""}`}>
-                {isRunning && index === 0 ? <LoaderCircle size={16} className="spin" /> : <Icon size={16} />}
+              <div className="stage-indicator">
+                <Icon size={16} />
               </div>
               <div className="stage-copy">
                 <strong>{stage.title}</strong>
                 <span>{stage.detail}</span>
               </div>
-              <span className="stage-state">
-                {isRunning ? "Awaiting result" : error ? "Not confirmed" : "Not started"}
-              </span>
             </div>
           );
         })}
@@ -119,13 +119,18 @@ export function ProgressPage({
 
       {isRunning && (
         <p className="progress-footnote">
-          You can safely keep this tab open. When the pipeline returns, TrustCode will take you to the actual results.
+          Keep this tab open to view the completed requirement outcomes and evidence.
         </p>
       )}
       {!isRunning && error && (
-        <button className="button button-primary" type="button" onClick={onRetry}>
-          Try again
-        </button>
+        <div className="heading-button-row progress-actions">
+          <button className="button button-primary" type="button" onClick={onRetry}>
+            <RefreshCw size={15} /> Retry request
+          </button>
+          <button className="button button-secondary" type="button" onClick={onEditRequest}>
+            <ArrowLeft size={15} /> Edit request
+          </button>
+        </div>
       )}
       {!isRunning && !error && hasResult && (
         <button className="button button-secondary" type="button" onClick={onOpenResult}>

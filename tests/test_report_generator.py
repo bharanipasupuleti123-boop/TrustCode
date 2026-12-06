@@ -299,7 +299,7 @@ class ReportGeneratorTests(unittest.TestCase):
             parsed["original_requirements"],
             "Sort orders in descending order.\nReject unsafe input.",
         )
-        self.assertIsNone(parsed["trust_score"])
+        self.assertEqual(parsed["trust_score"], 100)
         self.assertEqual(
             parsed["requirement_mappings"]["mappings"][0]["requirement_id"],
             "REQ-1",

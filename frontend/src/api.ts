@@ -60,7 +60,7 @@ async function responseFor(path: string, init?: RequestInit): Promise<Response> 
     });
   } catch {
     throw new Error(
-      `Could not connect to TrustCode API at ${API_BASE_URL}. Check that the backend is running.`,
+      "TrustCode could not reach the analysis service. Check your connection or try again shortly.",
     );
   }
 
@@ -91,7 +91,7 @@ async function request(path: string, init?: RequestInit): Promise<unknown> {
   try {
     body = await response.json();
   } catch {
-    throw new Error("The API returned an invalid JSON response.");
+    throw new Error("TrustCode returned an unreadable response.");
   }
   return body;
 }
@@ -153,6 +153,7 @@ function isAnalyzerFinding(value: unknown): value is AnalyzerFinding {
     isNullableString(value.severity) &&
     (value.evidence_id === undefined || isString(value.evidence_id)) &&
     (value.source_tool_version === undefined ||
+      value.source_tool_version === null ||
       isString(value.source_tool_version)) &&
     (value.test_id === undefined ||
       value.test_id === null ||
@@ -245,6 +246,13 @@ function isVerificationResult(value: unknown): value is VerificationResult {
     !Array.isArray(value.normalized_evidence) ||
     !value.normalized_evidence.every(isEvidence) ||
     !Array.isArray(value.requirement_assessments) ||
+    (value.trust_score !== undefined &&
+      value.trust_score !== null &&
+      (!isFiniteNumber(value.trust_score) ||
+        value.trust_score < 0 ||
+        value.trust_score > 100)) ||
+    (value.trust_score_note !== undefined &&
+      !isString(value.trust_score_note)) ||
     !isStringArray(value.errors) ||
     !isStringArray(value.warnings) ||
     !isRecord(value.reports)
@@ -357,7 +365,14 @@ function isReportDocument(value: unknown): value is ReportDocument {
     (value.analysis_id !== undefined && !isNullableString(value.analysis_id)) ||
     (value.run_datetime !== undefined && !isString(value.run_datetime)) ||
     (value.original_requirements !== undefined &&
-      !isNullableString(value.original_requirements))
+      !isNullableString(value.original_requirements)) ||
+    (value.trust_score !== undefined &&
+      value.trust_score !== null &&
+      (!isFiniteNumber(value.trust_score) ||
+        value.trust_score < 0 ||
+        value.trust_score > 100)) ||
+    (value.trust_score_note !== undefined &&
+      !isString(value.trust_score_note))
   ) {
     return false;
   }
@@ -428,7 +443,7 @@ function parseResponse<T>(
   isExpected: (value: unknown) => value is T,
 ): T {
   if (!isExpected(value)) {
-    throw new Error(`The API returned an incomplete or invalid ${resource} response.`);
+    throw new Error(`TrustCode returned an incomplete or invalid ${resource} response.`);
   }
   return value;
 }
