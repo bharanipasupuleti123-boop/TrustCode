@@ -409,6 +409,11 @@ def _run_verification(request_data: VerifyRequest) -> dict[str, Any]:
     _remember_analysis(analysis_id, result)
     return result
 
+@app.get("/sandbox-check", tags=["system"])
+def sandbox_check() -> dict[str, Any]:
+    """Temporarily check sandbox availability on the deployed server."""
+    return execution_sandbox_status()
+
 
 @app.get("/api/health", tags=["system"])
 def health() -> dict[str, Any]:
