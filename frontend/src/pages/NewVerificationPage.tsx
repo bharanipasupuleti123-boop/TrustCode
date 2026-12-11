@@ -104,12 +104,14 @@ export function NewVerificationPage({
   onSubmit,
   isRunning,
   backendAvailable,
+  backendError,
   executionEnabled,
 }: {
   initialPayload: VerifyPayload | null;
   onSubmit: (payload: VerifyPayload) => Promise<void>;
   isRunning: boolean;
   backendAvailable: boolean;
+  backendError: string | null;
   executionEnabled: boolean;
 }) {
   const [projectName, setProjectName] = useState(initialPayload?.project_name ?? "");
@@ -372,7 +374,13 @@ export function NewVerificationPage({
       />
 
       {!backendAvailable && (
-        <ErrorBanner message="Analysis is temporarily unavailable. You can prepare this form and try again shortly." />
+        <ErrorBanner
+          message={
+            backendError
+              ? `The analysis service is unavailable: ${backendError}`
+              : "Analysis is temporarily unavailable. You can prepare this form and try again shortly."
+          }
+        />
       )}
       {backendAvailable && !executionEnabled && (
         <div className="warning-banner" role="status">

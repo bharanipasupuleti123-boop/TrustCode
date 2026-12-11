@@ -11,6 +11,10 @@ from pathlib import Path
 from typing import Any
 
 
+_MAX_FUNCTION_RESULT_BYTES = 128_000
+_MAX_ERROR_MESSAGE_CHARS = 4_096
+
+
 def _write_result(path: Path, result: dict[str, Any]) -> None:
     path.write_text(json.dumps(result, allow_nan=False), encoding="utf-8")
 
@@ -25,7 +29,7 @@ def _apply_resource_limits(timeout: float) -> None:
     limits = (
         ("RLIMIT_CPU", max(1, math.ceil(timeout) + 1)),
         ("RLIMIT_AS", 512 * 1024 * 1024),
-        ("RLIMIT_FSIZE", 32 * 1024 * 1024),
+        ("RLIMIT_FSIZE", 256 * 1024),
         ("RLIMIT_NOFILE", 64),
         ("RLIMIT_NPROC", 16),
         ("RLIMIT_CORE", 0),
@@ -59,8 +63,9 @@ def main() -> int:
             {
                 "outcome": "security_setup_error",
                 "error_message": (
-                    "Could not apply worker resource limits: "
-                    f"{type(exc).__name__}: {exc}"
+                    "Could not apply worker resource limits; "
+                    "submitted code was not executed: "
+                    f"{type(exc).__name__}"
                 ),
             },
         )
@@ -99,6 +104,18 @@ def main() -> int:
                     "error_message": (
                         "Function returned a non-JSON-serializable value: "
                         f"{type(exc).__name__}: {exc}"
+                    )[:_MAX_ERROR_MESSAGE_CHARS],
+                },
+            )
+            return 0
+
+        if len(encoded_actual.encode("utf-8")) > _MAX_FUNCTION_RESULT_BYTES:
+            _write_result(
+                result_file,
+                {
+                    "outcome": "error",
+                    "error_message": (
+                        "Function output exceeds the 128000-byte per-test limit."
                     ),
                 },
             )
@@ -114,7 +131,9 @@ def main() -> int:
                 result_file,
                 {
                     "outcome": "error",
-                    "error_message": f"{type(exc).__name__}: {exc}",
+                    "error_message": (
+                        f"{type(exc).__name__}: {exc}"
+                    )[:_MAX_ERROR_MESSAGE_CHARS],
                 },
             )
         except OSError:

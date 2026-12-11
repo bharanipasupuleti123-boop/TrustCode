@@ -5,8 +5,10 @@ import type {
   VerificationResult,
 } from "./types";
 
+const configuredApiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
 const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000"
+  configuredApiBaseUrl ||
+  (import.meta.env.DEV ? "http://127.0.0.1:8000" : "")
 ).replace(/\/+$/, "");
 
 export interface VerifyPayload {
@@ -31,10 +33,13 @@ export interface VerifyPayload {
 
 export interface HealthStatus {
   status: string;
+  api: string;
   pipeline: string;
   authentication_required: boolean;
+  sandbox_available: boolean;
   code_execution: {
     enabled: boolean;
+    operational: boolean;
     isolation: string;
     reason: string | null;
   };
@@ -47,6 +52,11 @@ export interface HealthStatus {
 let accessToken: string | null = null;
 
 async function responseFor(path: string, init?: RequestInit): Promise<Response> {
+  if (!API_BASE_URL) {
+    throw new Error(
+      "The analysis service is not configured. Set VITE_API_BASE_URL to the backend URL and rebuild the frontend.",
+    );
+  }
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
@@ -78,8 +88,15 @@ async function responseFor(path: string, init?: RequestInit): Promise<Response> 
           .filter((item): item is string => typeof item === "string" && item.length > 0)
           .join(" ")
       : "";
+    const retryAfter = response.headers.get("Retry-After");
     throw new Error(
-      [message, details].filter(Boolean).join(" "),
+      [
+        message,
+        details,
+        response.status === 429 && retryAfter
+          ? `Retry in ${retryAfter} seconds.`
+          : "",
+      ].filter(Boolean).join(" "),
     );
   }
   return response;
@@ -329,10 +346,13 @@ function isHealthStatus(value: unknown): value is HealthStatus {
   return (
     isRecord(value) &&
     isString(value.status) &&
+    isString(value.api) &&
     isString(value.pipeline) &&
     typeof value.authentication_required === "boolean" &&
+    typeof value.sandbox_available === "boolean" &&
     isRecord(value.code_execution) &&
     typeof value.code_execution.enabled === "boolean" &&
+    typeof value.code_execution.operational === "boolean" &&
     isString(value.code_execution.isolation) &&
     isNullableString(value.code_execution.reason) &&
     isRecord(value.security_analyzer) &&

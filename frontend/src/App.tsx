@@ -24,6 +24,7 @@ import type {
 
 export default function App() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
+  const [healthError, setHealthError] = useState<string | null>(null);
   const [theme, setTheme] = useState<Theme>(readTheme);
   const [history, setHistory] = useState<AnalysisHistoryItem[]>(readHistory);
   const [historyWarning, setHistoryWarning] = useState<string | null>(null);
@@ -52,11 +53,17 @@ export default function App() {
         (value) => {
           if (active) {
             setHealth(value);
+            setHealthError(null);
           }
         },
-        () => {
+        (error: unknown) => {
           if (active) {
             setHealth(null);
+            setHealthError(
+              error instanceof Error
+                ? error.message
+                : "The analysis service health check failed.",
+            );
           }
         },
       );
@@ -140,6 +147,7 @@ export default function App() {
               onSubmit={submitVerification}
               isRunning={running}
               backendAvailable={Boolean(health)}
+              backendError={healthError}
               executionEnabled={Boolean(health?.code_execution.enabled)}
             />
           }

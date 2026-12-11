@@ -128,12 +128,15 @@ describe("TrustCode API client", () => {
   it("requests and returns the live backend health response", async () => {
     const health = {
       status: "healthy",
+      api: "available",
       pipeline: "available",
       authentication_required: false,
+      sandbox_available: false,
       code_execution: {
         enabled: false,
+        operational: false,
         isolation: "disabled-no-supported-sandbox",
-        reason: "Bubblewrap is required for OS-isolated test execution.",
+        reason: "Isolated code execution is unavailable on this service.",
       },
       security_analyzer: { name: "bandit", available: false },
     };
@@ -278,6 +281,25 @@ describe("TrustCode API client", () => {
 
     await expect(api.health()).rejects.toThrow("Request failed (502).");
     await expect(api.health()).rejects.toThrow("Request failed (422).");
+  });
+
+  it("shows a rate-limit retry delay when the backend provides one", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            error: {
+              code: "verification_rate_limit",
+              message: "The verification request limit has been reached.",
+            },
+          }),
+          { status: 429, headers: { "Retry-After": "42" } },
+        ),
+      ),
+    );
+
+    await expect(api.health()).rejects.toThrow("Retry in 42 seconds.");
   });
 
   it("validates the generated report shape before displaying it", async () => {

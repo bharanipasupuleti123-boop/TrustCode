@@ -462,8 +462,13 @@ class SandboxPolicyTests(unittest.TestCase):
             source.write_text("def target():\n    return True\n", encoding="utf-8")
             with (
                 patch(
-                    "backend.verification.test_runner._sandbox_runtime",
-                    return_value=("bwrap", "/usr/bin/python3", ""),
+                    "backend.verification.test_runner.execution_sandbox_status",
+                    return_value={
+                        "enabled": True,
+                        "operational": True,
+                        "isolation": "bubblewrap",
+                        "reason": None,
+                    },
                 ),
                 patch(
                     "backend.verification.test_runner._MAX_VERIFICATION_EXECUTION_SECONDS",
@@ -479,6 +484,93 @@ class SandboxPolicyTests(unittest.TestCase):
         self.assertEqual(result["status"], "NOT_RUN")
         self.assertIn("execution budget", result["error_message"])
         run_worker.assert_not_called()
+
+    def test_sandbox_probe_failure_keeps_execution_disabled(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            source_file = Path(temp_dir) / "probe-target.py"
+            marker = Path(temp_dir) / "executed"
+            source_file.write_text(
+                f"from pathlib import Path\nPath({str(marker)!r}).touch()\n"
+                "def target():\n"
+                "    return True\n",
+                encoding="utf-8",
+            )
+            with (
+                patch(
+                    "backend.verification.test_runner._sandbox_runtime",
+                    return_value=("bwrap", "/usr/bin/python3", ""),
+                ),
+                patch(
+                    "backend.verification.test_runner._probe_sandbox",
+                    return_value=False,
+                ),
+                patch("backend.verification.test_runner._run_worker") as run_worker,
+            ):
+                status = execution_sandbox_status()
+                result = run_tests(
+                    source_file,
+                    [
+                        {
+                            "test_id": "TEST-PROBE-FAIL",
+                            "function": "target",
+                            "args": [],
+                            "expected": True,
+                        }
+                    ],
+                )[0]
+                run_worker.assert_not_called()
+            self.assertFalse(marker.exists())
+
+        self.assertFalse(status["enabled"])
+        self.assertFalse(status["operational"])
+        self.assertEqual(result["status"], "NOT_RUN")
+        self.assertEqual(
+            status["reason"],
+            "Isolated code execution is unavailable on this service; "
+            "submitted tests will be marked NOT_RUN.",
+        )
+
+    def test_function_outputs_are_bounded_per_verification(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            source = Path(temp_dir) / "submitted.py"
+            source.write_text("def target():\n    return 'unused'\n", encoding="utf-8")
+            with (
+                patch(
+                    "backend.verification.test_runner.execution_sandbox_status",
+                    return_value={"enabled": True, "reason": None},
+                ),
+                patch(
+                    "backend.verification.test_runner._MAX_VERIFICATION_OUTPUT_BYTES",
+                    5,
+                ),
+                patch(
+                    "backend.verification.test_runner._run_worker",
+                    return_value=("PASSED", "too large", None, 0.01),
+                ) as run_worker,
+            ):
+                results = run_tests(
+                    source,
+                    [
+                        {
+                            "test_id": "TEST-OUTPUT-1",
+                            "function": "target",
+                            "args": [],
+                            "expected": "too large",
+                        },
+                        {
+                            "test_id": "TEST-OUTPUT-2",
+                            "function": "target",
+                            "args": [],
+                            "expected": "too large",
+                        },
+                    ],
+                )
+
+        self.assertEqual(results[0]["status"], "ERROR")
+        self.assertIn("output budget", results[0]["error_message"])
+        self.assertEqual(results[1]["status"], "NOT_RUN")
+        self.assertIsNone(results[0]["actual_output"])
+        run_worker.assert_called_once()
 
     def test_sandbox_command_isolates_network_process_and_filesystem_namespaces(self) -> None:
         work_dir = Path("/tmp/trustcode-test-case")

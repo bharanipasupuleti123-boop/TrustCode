@@ -5,15 +5,16 @@ from __future__ import annotations
 import ast
 import hmac
 import importlib.util
-import ipaddress
 import json
 import logging
+import math
 import os
 import re
 import tempfile
 import threading
+import time
 import uuid
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from pathlib import Path
 from typing import Any
 
@@ -35,8 +36,32 @@ from backend.verification.test_runner import execution_sandbox_status
 
 _LOGGER = logging.getLogger(__name__)
 _MAX_REQUEST_BYTES = 2_500_000
-_MAX_ANALYSES = 500
+_MAX_ANALYSES = 100
+_MAX_REPORTS = 100
 _REPORT_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
+_RATE_LIMIT_WINDOW_SECONDS = 60.0
+
+
+def _bounded_integer_setting(name: str, default: int, maximum: int) -> int:
+    try:
+        value = int(os.environ.get(name, str(default)))
+    except ValueError as exc:
+        raise RuntimeError(f"{name} must be an integer.") from exc
+    if not 1 <= value <= maximum:
+        raise RuntimeError(f"{name} must be between 1 and {maximum}.")
+    return value
+
+
+_MAX_VERIFICATIONS_PER_MINUTE = _bounded_integer_setting(
+    "TRUSTCODE_MAX_VERIFICATIONS_PER_MINUTE",
+    30,
+    600,
+)
+_MAX_CONCURRENT_VERIFICATIONS = _bounded_integer_setting(
+    "TRUSTCODE_MAX_CONCURRENT_VERIFICATIONS",
+    2,
+    8,
+)
 _API_TOKEN: bytes | None = None
 if "TRUSTCODE_API_TOKEN" in os.environ:
     _configured_token = os.environ["TRUSTCODE_API_TOKEN"].strip()
@@ -53,18 +78,10 @@ _REPORT_ROOT = Path(
 ).expanduser().resolve()
 _ANALYSES: OrderedDict[str, dict[str, Any]] = OrderedDict()
 _ANALYSES_LOCK = threading.Lock()
-_VERIFY_SLOTS = threading.BoundedSemaphore(
-    max(1, int(os.environ.get("TRUSTCODE_MAX_CONCURRENT_VERIFICATIONS", "2"))),
-)
-
-
-def _is_loopback_request(request: Request) -> bool:
-    if request.client is None:
-        return False
-    try:
-        return ipaddress.ip_address(request.client.host).is_loopback
-    except ValueError:
-        return False
+_REPORT_LOCK = threading.Lock()
+_VERIFY_SLOTS = threading.BoundedSemaphore(_MAX_CONCURRENT_VERIFICATIONS)
+_RATE_LIMIT_LOCK = threading.Lock()
+_VERIFICATION_REQUEST_TIMESTAMPS: deque[float] = deque()
 
 
 class RequestSizeLimitMiddleware:
@@ -132,32 +149,39 @@ _cors_origins = [
     origin.strip()
     for origin in os.environ.get(
         "TRUSTCODE_CORS_ORIGINS",
-        "http://localhost:3000,http://localhost:5173,http://127.0.0.1:5173",
+        (
+            "https://trustcode-frontend.onrender.com,"
+            "http://localhost:5173,http://127.0.0.1:5173"
+        ),
     ).split(",")
     if origin.strip()
 ]
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=_cors_origins,
-    allow_credentials=False,
-    allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type", "Authorization"],
-)
+
+
+def _verification_rate_limit_retry_after() -> int | None:
+    now = time.monotonic()
+    with _RATE_LIMIT_LOCK:
+        while (
+            _VERIFICATION_REQUEST_TIMESTAMPS
+            and now - _VERIFICATION_REQUEST_TIMESTAMPS[0]
+            >= _RATE_LIMIT_WINDOW_SECONDS
+        ):
+            _VERIFICATION_REQUEST_TIMESTAMPS.popleft()
+        if len(_VERIFICATION_REQUEST_TIMESTAMPS) >= _MAX_VERIFICATIONS_PER_MINUTE:
+            return max(
+                1,
+                math.ceil(
+                    _RATE_LIMIT_WINDOW_SECONDS
+                    - (now - _VERIFICATION_REQUEST_TIMESTAMPS[0]),
+                ),
+            )
+        _VERIFICATION_REQUEST_TIMESTAMPS.append(now)
+    return None
 
 
 @app.middleware("http")
-async def require_loopback_api_access(request: Request, call_next: Any) -> Any:
+async def protect_api_access(request: Request, call_next: Any) -> Any:
     if request.url.path.startswith("/api/") and request.method != "OPTIONS":
-        if not _is_loopback_request(request):
-            return JSONResponse(
-                status_code=403,
-                content={
-                    "error": {
-                        "code": "local_api_only",
-                        "message": "TrustCode API endpoints accept loopback clients only.",
-                    },
-                },
-            )
         if _API_TOKEN is not None and request.url.path != "/api/health":
             scheme, separator, token = request.headers.get(
                 "authorization",
@@ -176,9 +200,49 @@ async def require_loopback_api_access(request: Request, call_next: Any) -> Any:
                             "message": "A valid bearer token is required.",
                         },
                     },
-                    headers={"WWW-Authenticate": "Bearer"},
+                    headers={
+                        "WWW-Authenticate": "Bearer",
+                        "Cache-Control": "no-store",
+                    },
                 )
-    return await call_next(request)
+        if (
+            request.method == "POST"
+            and request.url.path in {"/api/analyze", "/api/verify"}
+        ):
+            retry_after = _verification_rate_limit_retry_after()
+            if retry_after is not None:
+                return JSONResponse(
+                    status_code=429,
+                    content={
+                        "error": {
+                            "code": "verification_rate_limit",
+                            "message": (
+                                "The verification request limit has been reached. "
+                                "Retry after the indicated delay."
+                            ),
+                        },
+                    },
+                    headers={
+                        "Retry-After": str(retry_after),
+                        "Cache-Control": "no-store",
+                    },
+                )
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+# Keep CORS outside auth, rate-limit, and body-size middleware so browser clients
+# can read structured error responses as well as successful API responses.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_cors_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "Authorization"],
+    expose_headers=["Retry-After"],
+)
 
 
 @app.exception_handler(RequestValidationError)
@@ -237,6 +301,28 @@ def _report_paths(report_id: str) -> tuple[Path, Path]:
         _REPORT_ROOT / f"{report_id}.json",
         _REPORT_ROOT / f"{report_id}.html",
     )
+
+
+def _prune_old_reports(keep_report_id: str) -> None:
+    with _REPORT_LOCK:
+        reports = [
+            (path.stat().st_mtime, path.stem)
+            for path in _REPORT_ROOT.glob("*.json")
+            if _REPORT_ID_PATTERN.fullmatch(path.stem) is not None
+            and path.is_file()
+        ]
+        reports.sort()
+        excess = max(0, len(reports) - _MAX_REPORTS)
+        removed = 0
+        for _, report_id in reports:
+            if removed >= excess:
+                break
+            if report_id == keep_report_id:
+                continue
+            json_path, html_path = _report_paths(report_id)
+            json_path.unlink(missing_ok=True)
+            html_path.unlink(missing_ok=True)
+            removed += 1
 
 
 def _run_verification(request_data: VerifyRequest) -> dict[str, Any]:
@@ -385,6 +471,7 @@ def _run_verification(request_data: VerifyRequest) -> dict[str, Any]:
         ),
         encoding="utf-8",
     )
+    _prune_old_reports(analysis_id)
 
     result = {
         "analysis_id": analysis_id,
@@ -409,12 +496,6 @@ def _run_verification(request_data: VerifyRequest) -> dict[str, Any]:
     _remember_analysis(analysis_id, result)
     return result
 
-@app.get("/sandbox-check", tags=["system"])
-def sandbox_check() -> dict[str, Any]:
-    """Temporarily check sandbox availability on the deployed server."""
-    return execution_sandbox_status()
-
-
 @app.get("/api/health", tags=["system"])
 def health() -> dict[str, Any]:
     """Return API, pipeline, and optional security analyzer availability."""
@@ -425,8 +506,10 @@ def health() -> dict[str, Any]:
     code_execution = execution_sandbox_status()
     return {
         "status": "healthy",
+        "api": "available",
         "pipeline": "available",
         "authentication_required": _API_TOKEN is not None,
+        "sandbox_available": code_execution["enabled"],
         "code_execution": code_execution,
         "security_analyzer": {
             "name": "Bandit",

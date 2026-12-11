@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -61,10 +62,14 @@ def test_health_endpoint_and_openapi_are_available() -> None:
     assert health.json()["authentication_required"] is (
         api_module._API_TOKEN is not None
     )
+    assert health.json()["api"] == "available"
+    assert health.json()["sandbox_available"] is health.json()["code_execution"]["enabled"]
     assert health.json()["code_execution"]["enabled"] is test_runner.execution_sandbox_status()["enabled"]
+    assert health.json()["code_execution"]["operational"] is health.json()["code_execution"]["enabled"]
     assert health.json()["code_execution"]["isolation"] == test_runner.execution_sandbox_status()["isolation"]
     assert "security_analyzer" in health.json()
     assert openapi.status_code == 200
+    assert "/sandbox-check" not in openapi.json()["paths"]
     assert "/api/analyze" in openapi.json()["paths"]
     assert "/api/verify" in openapi.json()["paths"]
 
@@ -77,32 +82,38 @@ def test_health_reports_execution_disabled_without_opt_in(
         "execution_sandbox_status",
         lambda: {
             "enabled": False,
+            "operational": False,
             "isolation": "disabled-no-supported-sandbox",
-            "reason": "Bubblewrap is required for OS-isolated test execution.",
+            "reason": "Isolated code execution is unavailable on this service.",
         },
     )
 
     response = _client().get("/api/health")
 
     assert response.status_code == 200
+    assert response.json()["sandbox_available"] is False
     assert response.json()["code_execution"]["enabled"] is False
     assert response.json()["code_execution"]["isolation"] == "disabled-no-supported-sandbox"
 
 
-def test_non_loopback_clients_cannot_call_api_even_with_legacy_execution_flag(
+def test_public_clients_can_submit_verification_without_loopback_restriction(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    unexpected_execution = Mock(
-        side_effect=AssertionError("verification must not run for non-loopback clients"),
-    )
+    run_verification = Mock(return_value={"status": "verified"})
     monkeypatch.setenv("TRUSTCODE_ALLOW_UNSANDBOXED_EXECUTION", "1")
-    monkeypatch.setattr(api_module, "_run_verification", unexpected_execution)
+    monkeypatch.setattr(api_module, "_run_verification", run_verification)
 
-    response = _client("203.0.113.10").post("/api/analyze", json=_request_body())
+    response = _client("203.0.113.10").post(
+        "/api/analyze",
+        json=_request_body(),
+        headers={"Origin": "https://trustcode-frontend.onrender.com"},
+    )
 
-    assert response.status_code == 403
-    assert response.json()["error"]["code"] == "local_api_only"
-    unexpected_execution.assert_not_called()
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == (
+        "https://trustcode-frontend.onrender.com"
+    )
+    run_verification.assert_called_once()
 
 
 def test_configured_bearer_token_protects_api_but_not_health(
@@ -143,23 +154,84 @@ def test_configured_bearer_token_protects_api_but_not_health(
     assert run_verification.call_count == 1
 
 
-def test_authentication_does_not_weaken_loopback_boundary(
+def test_configured_bearer_token_protects_public_api_access(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    run_verification = Mock(
-        side_effect=AssertionError("non-loopback clients must remain blocked"),
-    )
+    run_verification = Mock(return_value={"status": "verified"})
     monkeypatch.setattr(api_module, "_API_TOKEN", b"test-api-token-that-is-long-enough-123456")
     monkeypatch.setattr(api_module, "_run_verification", run_verification)
 
-    response = _client("203.0.113.10").post(
+    unauthorized = _client("203.0.113.10").post(
         "/api/analyze",
         json=_request_body(),
-        headers={"Authorization": "Bearer test-api-token-that-is-long-enough-123456"},
+        headers={"Origin": "https://trustcode-frontend.onrender.com"},
+    )
+    authorized = _client("203.0.113.10").post(
+        "/api/analyze",
+        json=_request_body(),
+        headers={
+            "Origin": "https://trustcode-frontend.onrender.com",
+            "Authorization": "Bearer test-api-token-that-is-long-enough-123456",
+        },
     )
 
-    assert response.status_code == 403
-    assert response.json()["error"]["code"] == "local_api_only"
+    assert unauthorized.status_code == 401
+    assert unauthorized.json()["error"]["code"] == "authentication_required"
+    assert unauthorized.headers["access-control-allow-origin"] == (
+        "https://trustcode-frontend.onrender.com"
+    )
+    assert authorized.status_code == 200
+    assert run_verification.call_count == 1
+
+
+def test_verification_rate_limit_returns_retry_after_and_cors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(api_module, "_MAX_VERIFICATIONS_PER_MINUTE", 1)
+    run_verification = Mock(return_value={"status": "verified"})
+    monkeypatch.setattr(api_module, "_run_verification", run_verification)
+    with api_module._RATE_LIMIT_LOCK:
+        api_module._VERIFICATION_REQUEST_TIMESTAMPS.clear()
+
+    try:
+        client = _client("203.0.113.10")
+        headers = {"Origin": "https://trustcode-frontend.onrender.com"}
+        first = client.post("/api/analyze", json=_request_body(), headers=headers)
+        limited = client.post("/api/analyze", json=_request_body(), headers=headers)
+    finally:
+        with api_module._RATE_LIMIT_LOCK:
+            api_module._VERIFICATION_REQUEST_TIMESTAMPS.clear()
+
+    assert first.status_code == 200
+    assert limited.status_code == 429
+    assert limited.json()["error"]["code"] == "verification_rate_limit"
+    assert int(limited.headers["retry-after"]) >= 1
+    assert limited.headers["access-control-allow-origin"] == (
+        "https://trustcode-frontend.onrender.com"
+    )
+    run_verification.assert_called_once()
+
+
+def test_verification_concurrency_limit_returns_service_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FullCapacity:
+        def acquire(self, blocking: bool = True) -> bool:
+            return False
+
+        def release(self) -> None:
+            raise AssertionError("a slot that was not acquired must not be released")
+
+    run_verification = Mock(
+        side_effect=AssertionError("verification must not start at full capacity"),
+    )
+    monkeypatch.setattr(api_module, "_VERIFY_SLOTS", FullCapacity())
+    monkeypatch.setattr(api_module, "_run_verification", run_verification)
+
+    response = _client("203.0.113.10").post("/api/analyze", json=_request_body())
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "verification_capacity_reached"
     run_verification.assert_not_called()
 
 
@@ -180,11 +252,52 @@ def test_api_does_not_enable_execution_from_legacy_unsandboxed_flag(
     assert "Execution disabled" in functional["error_message"]
 
 
-def test_non_loopback_clients_cannot_read_reports() -> None:
+def test_unknown_report_is_not_disclosed_to_public_clients() -> None:
     response = _client("203.0.113.10").get(f"/api/reports/{'a' * 32}")
 
-    assert response.status_code == 403
-    assert response.json()["error"]["code"] == "local_api_only"
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "report_not_found"
+
+
+def test_public_report_access_uses_opaque_ids_and_no_store(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    report_id = "a" * 32
+    monkeypatch.setattr(api_module, "_REPORT_ROOT", tmp_path)
+    (tmp_path / f"{report_id}.json").write_text(
+        json.dumps({"run_id": report_id}),
+        encoding="utf-8",
+    )
+
+    response = _client("203.0.113.10").get(f"/api/reports/{report_id}")
+
+    assert response.status_code == 200
+    assert response.json()["run_id"] == report_id
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_report_retention_removes_oldest_generated_reports(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(api_module, "_REPORT_ROOT", tmp_path)
+    monkeypatch.setattr(api_module, "_MAX_REPORTS", 2)
+    report_ids = ["1" * 32, "2" * 32, "3" * 32]
+    for index, report_id in enumerate(report_ids):
+        (tmp_path / f"{report_id}.json").write_text("{}", encoding="utf-8")
+        (tmp_path / f"{report_id}.html").write_text("<html></html>", encoding="utf-8")
+        os.utime(
+            tmp_path / f"{report_id}.json",
+            (index + 1, index + 1),
+        )
+
+    api_module._prune_old_reports(report_ids[-1])
+
+    assert not (tmp_path / f"{report_ids[0]}.json").exists()
+    assert not (tmp_path / f"{report_ids[0]}.html").exists()
+    assert (tmp_path / f"{report_ids[1]}.json").exists()
+    assert (tmp_path / f"{report_ids[2]}.json").exists()
 
 
 @pytest.mark.skipif(not _SANDBOX_AVAILABLE, reason="Linux Bubblewrap sandbox is unavailable")
@@ -475,13 +588,19 @@ def test_request_validation_and_size_errors_are_structured() -> None:
                 "source_code": "x" * 2_500_001,
             },
         ),
-        headers={"content-type": "application/json"},
+        headers={
+            "content-type": "application/json",
+            "Origin": "https://trustcode-frontend.onrender.com",
+        },
     )
 
     assert invalid_response.status_code == 422
     assert invalid_response.json()["error"]["code"] == "validation_error"
     assert oversized_response.status_code == 413
     assert oversized_response.json()["error"]["code"] == "request_too_large"
+    assert oversized_response.headers["access-control-allow-origin"] == (
+        "https://trustcode-frontend.onrender.com"
+    )
 
 
 def test_whitespace_only_project_name_is_rejected_before_verification(
@@ -512,7 +631,11 @@ def test_unknown_or_invalid_report_and_analysis_ids_return_404() -> None:
 
 @pytest.mark.parametrize(
     "origin",
-    ["http://localhost:5173", "http://127.0.0.1:5173"],
+    [
+        "https://trustcode-frontend.onrender.com",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],
 )
 def test_cors_allows_frontend_development_origins(origin: str) -> None:
     client = _client()

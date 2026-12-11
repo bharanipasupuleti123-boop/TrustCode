@@ -15,6 +15,7 @@ import time
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,7 @@ _VALID_STATUSES = {"PASSED", "FAILED", "ERROR", "TIMEOUT", "NOT_RUN"}
 _WINDOWS_CREATE_SUSPENDED = 0x00000004
 _WORKER_MEMORY_LIMIT_BYTES = 512 * 1024 * 1024
 _MAX_VERIFICATION_EXECUTION_SECONDS = 120.0
+_MAX_VERIFICATION_OUTPUT_BYTES = 2_500_000
 # This path is a private tmpfs within Bubblewrap, not host temporary storage.
 _SANDBOX_TMPFS = "/tmp"  # nosec B108
 __test__ = False
@@ -54,17 +56,100 @@ def _sandbox_runtime() -> tuple[str | None, str | None, str]:
     return bubblewrap, str(base_executable), ""
 
 
+def _bubblewrap_isolation_arguments(bubblewrap: str) -> list[str]:
+    """Return the common namespace and read-only system mount arguments."""
+    command = [
+        bubblewrap,
+        "--unshare-user",
+        "--unshare-ipc",
+        "--unshare-pid",
+        "--unshare-net",
+        "--unshare-uts",
+        "--disable-userns",
+        "--cap-drop",
+        "ALL",
+        "--as-pid-1",
+        "--die-with-parent",
+        "--new-session",
+    ]
+    for mount in (Path("/usr"), Path("/lib"), Path("/lib64")):
+        if not mount.exists():
+            continue
+        if mount.is_symlink():
+            command.extend(["--symlink", os.readlink(mount), str(mount)])
+        else:
+            command.extend(["--ro-bind", str(mount), str(mount)])
+
+    loader_cache = Path("/etc/ld.so.cache")
+    if loader_cache.is_file():
+        command.extend(["--ro-bind", str(loader_cache), str(loader_cache)])
+    return command
+
+
+@lru_cache(maxsize=4)
+def _probe_sandbox(bubblewrap: str, python_executable: str) -> bool:
+    """Run the actual worker with trusted probe code inside its configured sandbox."""
+    try:
+        host_namespaces = {
+            namespace: os.readlink(f"/proc/self/ns/{namespace}")
+            for namespace in ("mnt", "net", "pid", "user", "uts", "ipc")
+        }
+    except OSError:
+        return False
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="trustcode-sandbox-probe-") as directory:
+            source_file = Path(directory) / "probe.py"
+            source_file.write_text(
+                "import os\n"
+                "def _trustcode_sandbox_probe():\n"
+                f"    expected = {host_namespaces!r}\n"
+                "    assert os.getpid() == 1\n"
+                "    assert all(\n"
+                "        os.readlink('/proc/self/ns/' + name) != value\n"
+                "        for name, value in expected.items()\n"
+                "    )\n"
+                "    for path in ('/workspace/probe', '/tmp/probe'):\n"
+                "        with open(path, 'w', encoding='utf-8') as probe_file:\n"
+                "            probe_file.write('ok')\n"
+                "    return 'sandbox-ready'\n",
+                encoding="utf-8",
+            )
+            status, actual, _, _ = _run_worker(
+                source_file,
+                "_trustcode_sandbox_probe",
+                json.dumps({"args": []}),
+                5.0,
+            )
+    except OSError:
+        return False
+    return status == "PASSED" and actual == "sandbox-ready"
+
+
 def execution_sandbox_status() -> dict[str, Any]:
-    """Describe whether the host can execute tests inside the Linux sandbox."""
-    bubblewrap, _, reason = _sandbox_runtime()
+    """Report only whether the required isolated worker can start on this host."""
+    bubblewrap, python_executable, _ = _sandbox_runtime()
+    enabled = (
+        bubblewrap is not None
+        and python_executable is not None
+        and _probe_sandbox(bubblewrap, python_executable)
+    )
     return {
-        "enabled": bubblewrap is not None,
+        "enabled": enabled,
+        "operational": enabled,
         "isolation": (
             "bubblewrap-private-filesystem-network-and-process-namespaces"
-            if bubblewrap is not None
+            if enabled
             else "disabled-no-supported-sandbox"
         ),
-        "reason": reason or None,
+        "reason": (
+            None
+            if enabled
+            else (
+                "Isolated code execution is unavailable on this service; "
+                "submitted tests will be marked NOT_RUN."
+            )
+        ),
     }
 
 
@@ -459,36 +544,7 @@ def _bubblewrap_command(
     timeout: float,
 ) -> list[str]:
     """Build an argument-only Bubblewrap command with no host home or network."""
-    command = [
-        bubblewrap,
-        "--unshare-user",
-        "--unshare-ipc",
-        "--unshare-pid",
-        "--unshare-net",
-        "--unshare-uts",
-        "--disable-userns",
-        "--cap-drop",
-        "ALL",
-        "--as-pid-1",
-        "--die-with-parent",
-        "--new-session",
-        "--ro-bind",
-        "/usr",
-        "/usr",
-    ]
-    for mount in (Path("/lib"), Path("/lib64")):
-        if not mount.exists():
-            continue
-        if mount.is_symlink():
-            target = os.readlink(mount)
-            command.extend(["--symlink", target, str(mount)])
-        else:
-            command.extend(["--ro-bind", str(mount), str(mount)])
-
-    loader_cache = Path("/etc/ld.so.cache")
-    if loader_cache.is_file():
-        command.extend(["--ro-bind", str(loader_cache), str(loader_cache)])
-
+    command = _bubblewrap_isolation_arguments(bubblewrap)
     command.extend(
         [
             "--proc",
@@ -832,6 +888,13 @@ def run_tests(
     run_id = run_id.strip() if run_id is not None else str(uuid.uuid4())
     results: list[dict[str, Any]] = []
     execution_deadline = time.monotonic() + _MAX_VERIFICATION_EXECUTION_SECONDS
+    output_bytes_used = 0
+    output_budget_exhausted = False
+    sandbox_status = (
+        execution_sandbox_status()
+        if test_cases
+        else {"enabled": False, "reason": None}
+    )
 
     for case in test_cases:
         valid_case, validation_error = _validate_case(case)
@@ -892,15 +955,40 @@ def run_tests(
             )
             continue
 
-        bubblewrap, python_executable, sandbox_error = _sandbox_runtime()
-        if bubblewrap is None or python_executable is None:
+        if not sandbox_status["enabled"]:
             results.append(
                 _result(
                     test_id=valid_case["test_id"],
                     requirement_id=valid_case["requirement_id"],
                     status="NOT_RUN",
                     expected_output=valid_case["expected"],
-                    error_message=f"Execution disabled: {sandbox_error}",
+                    error_message=(
+                        "Execution disabled: "
+                        + str(
+                            sandbox_status["reason"]
+                            or "the required isolated execution environment is unavailable."
+                        )
+                    ),
+                    source_file=source_display,
+                    run_id=run_id,
+                    expected_behavior_valid=valid_case["expected_behavior_valid"],
+                    function=valid_case["function"],
+                    sub_requirement_id=valid_case["sub_requirement_id"],
+                )
+            )
+            continue
+
+        if output_budget_exhausted:
+            results.append(
+                _result(
+                    test_id=valid_case["test_id"],
+                    requirement_id=valid_case["requirement_id"],
+                    status="NOT_RUN",
+                    expected_output=valid_case["expected"],
+                    error_message=(
+                        "The verification output budget was exhausted; "
+                        "this test was not run."
+                    ),
                     source_file=source_display,
                     run_id=run_id,
                     expected_behavior_valid=valid_case["expected_behavior_valid"],
@@ -937,6 +1025,20 @@ def run_tests(
             valid_case["args_json"],
             min(float(timeout), remaining_budget),
         )
+        if status in {"PASSED", "FAILED"}:
+            actual_bytes = len(
+                json.dumps(actual, allow_nan=False).encode("utf-8"),
+            )
+            if output_bytes_used + actual_bytes > _MAX_VERIFICATION_OUTPUT_BYTES:
+                status = "ERROR"
+                actual = None
+                error = (
+                    "The verification output budget of "
+                    f"{_MAX_VERIFICATION_OUTPUT_BYTES} bytes was exhausted."
+                )
+                output_budget_exhausted = True
+            else:
+                output_bytes_used += actual_bytes
         if status == "PASSED" and actual != valid_case["expected"]:
             status = "FAILED"
         results.append(

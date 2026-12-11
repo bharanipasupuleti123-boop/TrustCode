@@ -7,7 +7,7 @@ install the backend packages, and start the local API:
 
 ```powershell
 py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 .\.venv\Scripts\python.exe -m uvicorn backend.api.app:app --reload --host 127.0.0.1 --port 8000
 ```
 
@@ -15,21 +15,25 @@ The API listens on `http://127.0.0.1:8000`. Keep this terminal open while
 using the frontend. Functional tests run only when the host can establish the
 configured isolated execution environment. Otherwise they are reported as
 `NOT_RUN`; the remaining analysis can still complete. There is no setting that
-enables unsandboxed execution.
+enables unsandboxed execution. The public health endpoint runs a bounded
+Bubblewrap startup probe that exercises the namespaces and Python runtime used
+by the worker; merely finding the `bwrap` executable does not enable tests.
+When the probe fails, health reports only a generic unavailable status.
 
-The API remains loopback-only. For additional protection against other local
-clients, set `TRUSTCODE_API_TOKEN` to a random secret of at least 32 characters;
-the public health endpoint will indicate that authentication is required. The
-frontend prompts for the bearer token and keeps it in memory only for the
-current page session. For example, generate a token in PowerShell before
-starting the API:
+For an optional shared bearer-token gate, set `TRUSTCODE_API_TOKEN` to a random
+secret of at least 32 characters. The health endpoint indicates whether the
+gate is enabled, and the frontend accepts a token manually and keeps it in
+memory only for the current page session. Never put this token in frontend
+source or a `VITE_*` environment variable. For example, generate a token in
+PowerShell before starting the API:
 
 ```powershell
 $env:TRUSTCODE_API_TOKEN = (python -c "import secrets; print(secrets.token_urlsafe(32))")
 ```
 
-When the variable is unset, local development remains unauthenticated and
-loopback-only. Configuring a token does not enable non-loopback access.
+When the variable is unset, API requests are unauthenticated and protected by
+request validation, request-size limits, a process-wide rate limit, and a
+concurrency limit. CORS only controls browser access; it is not authentication.
 
 Swagger UI is available at `http://127.0.0.1:8000/docs`; OpenAPI JSON is at
 `http://127.0.0.1:8000/openapi.json`. Verification requests call the existing
@@ -41,11 +45,11 @@ installed with the backend requirements so security analysis is available on a
 clean installation.
 Reports are stored under `trustcode-reports/` by default; set
 `TRUSTCODE_REPORT_DIR` to change the location. The completed analysis lookup is
-kept in process memory, while reports remain available as files. The API is
-intended for trusted local development only. It binds to loopback by default
-and rejects non-loopback requests. The loopback restriction alone is not
-authentication and may not remain a boundary behind a proxy; do not expose it
-to untrusted clients.
+kept in process memory. The newest 100 reports are retained and older generated
+reports are removed. Render's default filesystem is ephemeral, so report files
+can be lost after a restart or deploy. Report IDs are random, opaque identifiers
+and report responses are marked `no-store`; anyone who obtains a report URL can
+read it when bearer-token authentication is not configured.
 
 ### Untrusted-code execution boundary
 
@@ -61,18 +65,19 @@ A 120-second aggregate execution budget bounds each verification request, in
 addition to the per-test timeout. If isolation cannot be established, the
 worker fails without executing submitted code.
 
-The API still accepts only bounded JSON source and test inputs, has a
-two-verification concurrency limit by default, uses private per-run temporary
-directories, and rejects non-loopback clients. Loopback-only access is not
-authentication. An isolated runner alone does not make the API suitable for
-every production threat model; use a separately managed sandbox service or
-microVM for stronger isolation and external aggregate resource quotas. Do not
-mount host credentials or a container runtime socket into the service.
+The API accepts bounded JSON source and test inputs, limits verification
+requests to 30 per minute per server process and two concurrent verifications
+by default, and uses private per-run temporary directories. The rate limiter
+does not trust `X-Forwarded-For`; it is process-local, not shared across
+multiple server instances. For horizontal scaling or higher-risk public
+traffic, use a shared rate-limit service and a separately managed sandbox
+service or microVM with aggregate resource quotas. Do not mount host
+credentials or a container runtime socket into the service.
 
 ### Routes
 
-- `GET /api/health` — API and analyzer availability, including code-execution
-  policy and authentication state.
+- `GET /api/health` — API, pipeline, analyzer, sandbox, code-execution, and
+  authentication status without internal runtime diagnostics.
 - `POST /api/analyze` — validates requirements, Python source, optional test
   cases, explicit requirement scopes, and configuration, then returns real
   pipeline results and unique analysis and report IDs.
@@ -117,10 +122,15 @@ evidence.
 The request body is capped at 2,500,000 bytes. Individual limits are 120
 characters for project names, 50,000 for requirements, 1,000,000 for source
 code, and 500 test cases. Test and security timeouts can be configured up to
-30 and 120 seconds respectively. CORS allows `http://localhost:3000`,
-`http://localhost:5173`, and `http://127.0.0.1:5173` by default; override with a comma-separated
-`TRUSTCODE_CORS_ORIGINS` value. Concurrent verification capacity defaults to
-two and can be changed with `TRUSTCODE_MAX_CONCURRENT_VERIFICATIONS`.
+30 and 120 seconds respectively. CORS allows the deployed Render frontend and
+`http://localhost:5173` / `http://127.0.0.1:5173` by default; override with a
+comma-separated `TRUSTCODE_CORS_ORIGINS` value. Concurrent verification
+capacity defaults to two and can be changed with
+`TRUSTCODE_MAX_CONCURRENT_VERIFICATIONS` (1–8). The process-wide per-minute
+request limit defaults to 30 and can be changed with
+`TRUSTCODE_MAX_VERIFICATIONS_PER_MINUTE` (1–600).
+Each worker result is capped at 128,000 JSON bytes, and total returned
+functional output is capped at 2,500,000 bytes per verification.
 
 ## React frontend
 
@@ -139,6 +149,43 @@ Run `npm ci` the first time or after dependency changes. For later starts,
 `frontend/.env.local` from `frontend/.env.example` and set
 `VITE_API_BASE_URL` to the backend origin. The Vite development origin is
 `http://localhost:5173`, which is included in the API's default CORS list.
+Production builds require `VITE_API_BASE_URL`; they never fall back to a
+localhost API URL.
+
+## Render deployment
+
+The repository pins Python 3.13.11 in `.python-version` and Node 24.14.0 in
+`frontend/.nvmrc`.
+
+Frontend Static Site:
+
+- Root Directory: `frontend`
+- Build Command: `npm ci && npm run build`
+- Publish Directory: `dist`
+- Environment: `VITE_API_BASE_URL=https://trustcode-backend-gtuf.onrender.com`
+- Add a rewrite in Render's Static Site settings: source `/*`, destination
+  `/index.html`, action **Rewrite**. This supports refreshing React Router
+  routes such as `/reports/<id>`.
+
+Backend Web Service:
+
+- Root Directory: repository root
+- Build Command: `pip install -r backend/requirements.txt`
+- Start Command: `uvicorn backend.api.app:app --host 0.0.0.0 --port $PORT`
+- Health Check Path: `/api/health`
+- Environment:
+  `TRUSTCODE_CORS_ORIGINS=https://trustcode-frontend.onrender.com,http://localhost:5173,http://127.0.0.1:5173`
+  and optionally `TRUSTCODE_MAX_CONCURRENT_VERIFICATIONS=2`,
+  `TRUSTCODE_MAX_VERIFICATIONS_PER_MINUTE=30`.
+- Leave `TRUSTCODE_API_TOKEN` unset for the public browser frontend unless
+  users are intentionally expected to provide a token themselves.
+
+After deploy, check `https://trustcode-backend-gtuf.onrender.com/api/health`.
+The health response's `code_execution.operational` reflects a live isolated
+startup probe. If it is false, functional tests remain `NOT_RUN`; verification
+does not execute submitted code without that sandbox. Render's support for the
+required namespaces must be confirmed by this probe on the actual service
+before enabling public test execution.
 
 ### Run a verification in the app
 
