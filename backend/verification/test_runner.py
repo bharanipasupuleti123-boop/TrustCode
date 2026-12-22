@@ -21,6 +21,13 @@ from typing import Any
 
 
 _VALID_STATUSES = {"PASSED", "FAILED", "ERROR", "TIMEOUT", "NOT_RUN"}
+_VERIFICATION_STATUSES = {
+    "PASSED": "PASS",
+    "FAILED": "FAIL",
+    "ERROR": "ERROR",
+    "TIMEOUT": "NOT_EXECUTED",
+    "NOT_RUN": "NOT_EXECUTED",
+}
 _WINDOWS_CREATE_SUSPENDED = 0x00000004
 _WORKER_MEMORY_LIMIT_BYTES = 512 * 1024 * 1024
 _MAX_VERIFICATION_EXECUTION_SECONDS = 120.0
@@ -115,7 +122,7 @@ def _probe_sandbox(bubblewrap: str, python_executable: str) -> bool:
                 "    return 'sandbox-ready'\n",
                 encoding="utf-8",
             )
-            status, actual, _, _ = _run_worker(
+            status, actual, _, _, _, _ = _run_worker(
                 source_file,
                 "_trustcode_sandbox_probe",
                 json.dumps({"args": []}),
@@ -176,7 +183,11 @@ def _worker_environment(work_dir: Path) -> dict[str, str]:
 
 @dataclass(frozen=True)
 class TestResult:
-    """Outcome and provenance for one submitted test case."""
+    """Outcome and provenance for one submitted test case.
+
+    ``status`` retains existing TrustCode API values. ``verification_status``
+    exposes PASS/FAIL/ERROR/NOT_EXECUTED for requirement evidence consumers.
+    """
 
     test_id: str | None
     requirement_id: str | None
@@ -190,10 +201,14 @@ class TestResult:
     expected_behavior_valid: bool | None
     function: str | None = None
     sub_requirement_id: str | None = None
+    stdout: str = ""
+    stderr: str = ""
 
     def to_dict(self) -> dict[str, Any]:
-        """Return the result as a plain Python dictionary."""
-        return asdict(self)
+        """Return legacy and canonical status fields as a plain dictionary."""
+        result = asdict(self)
+        result["verification_status"] = _VERIFICATION_STATUSES[self.status]
+        return result
 
 
 def _result(
@@ -210,6 +225,8 @@ def _result(
     expected_behavior_valid: bool | None = None,
     function: str | None = None,
     sub_requirement_id: str | None = None,
+    stdout: str = "",
+    stderr: str = "",
 ) -> dict[str, Any]:
     if status not in _VALID_STATUSES:
         raise ValueError(f"Unsupported test status: {status}")
@@ -226,6 +243,8 @@ def _result(
         expected_behavior_valid=expected_behavior_valid,
         function=function,
         sub_requirement_id=sub_requirement_id,
+        stdout=stdout,
+        stderr=stderr,
     ).to_dict()
 
 
@@ -661,11 +680,11 @@ def _run_worker(
     function: str,
     args_json: str,
     timeout: float,
-) -> tuple[str, Any, str | None, float]:
-    """Return worker outcome, actual JSON value, error text, and elapsed time."""
+) -> tuple[str, Any, str | None, float, str, str]:
+    """Return outcome, value, error, duration, captured stdout and stderr."""
     bubblewrap, python_executable, sandbox_error = _sandbox_runtime()
     if bubblewrap is None or python_executable is None:
-        return "NOT_RUN", None, sandbox_error, 0.0
+        return "NOT_RUN", None, sandbox_error, 0.0, "", ""
 
     worker_script = Path(__file__).with_name("_test_worker.py").resolve()
     started_at = time.monotonic()
@@ -712,6 +731,8 @@ def _run_worker(
                     None,
                     f"Could not start verification worker: {type(exc).__name__}: {exc}",
                     0.0,
+                    "",
+                    "",
                 )
 
             if os.name == "nt":
@@ -730,6 +751,8 @@ def _run_worker(
                         "Could not establish Windows worker-process containment; "
                         f"submitted code was not executed: {type(exc).__name__}: {exc}",
                         time.monotonic() - started_at,
+                        "",
+                        "",
                     )
 
             try:
@@ -756,6 +779,8 @@ def _run_worker(
                     None,
                     message,
                     time.monotonic() - started_at,
+                    "",
+                    "",
                 )
             except (OSError, subprocess.SubprocessError) as exc:
                 cleanup_errors = _terminate_process_tree(process, windows_job)
@@ -778,6 +803,8 @@ def _run_worker(
                     None,
                     message,
                     time.monotonic() - started_at,
+                    "",
+                    "",
                 )
 
             cleanup_errors = _terminate_process_tree(process, windows_job)
@@ -789,6 +816,8 @@ def _run_worker(
                     "Could not clean up verification worker processes: "
                     + "; ".join(cleanup_errors),
                     time.monotonic() - started_at,
+                    "",
+                    "",
                 )
 
             duration = time.monotonic() - started_at
@@ -799,6 +828,8 @@ def _run_worker(
                     "Verification worker exited without a result "
                     f"(exit code {process.returncode}).",
                     duration,
+                    "",
+                    "",
                 )
 
             try:
@@ -810,6 +841,8 @@ def _run_worker(
                     f"Could not read verification worker result: "
                     f"{type(exc).__name__}: {exc}",
                     duration,
+                    "",
+                    "",
                 )
 
             if not isinstance(worker_result, dict):
@@ -818,22 +851,32 @@ def _run_worker(
                     None,
                     "Worker result must be a JSON object.",
                     duration,
+                    "",
+                    "",
                 )
+            stdout = worker_result.get("stdout", "")
+            stderr = worker_result.get("stderr", "")
+            stdout = stdout if isinstance(stdout, str) else ""
+            stderr = stderr if isinstance(stderr, str) else ""
             outcome = worker_result.get("outcome")
             if outcome == "ok":
-                return "PASSED", worker_result.get("actual"), None, duration
+                return "PASSED", worker_result.get("actual"), None, duration, stdout, stderr
             if outcome == "missing_function":
                 return (
                     "ERROR",
                     None,
                     worker_result.get("error_message", "Function was not found."),
                     duration,
+                    stdout,
+                    stderr,
                 )
             return (
                 "ERROR",
                 None,
                 worker_result.get("error_message", "Submitted code raised an error."),
                 duration,
+                stdout,
+                stderr,
             )
     except OSError as exc:
         if timed_out:
@@ -843,6 +886,8 @@ def _run_worker(
                 f"Execution exceeded the {timeout:g} second timeout; temporary "
                 f"workspace cleanup was incomplete: {type(exc).__name__}: {exc}",
                 time.monotonic() - started_at,
+                "",
+                "",
             )
         return (
             "ERROR",
@@ -850,6 +895,8 @@ def _run_worker(
             "Could not prepare or clean up verification worker directory: "
             f"{type(exc).__name__}: {exc}",
             time.monotonic() - started_at,
+            "",
+            "",
         )
 
 
@@ -1019,26 +1066,37 @@ def run_tests(
             )
             continue
 
-        status, actual, error, duration = _run_worker(
+        worker_result = _run_worker(
             source_path,
             valid_case["function"],
             valid_case["args_json"],
             min(float(timeout), remaining_budget),
         )
-        if status in {"PASSED", "FAILED"}:
-            actual_bytes = len(
-                json.dumps(actual, allow_nan=False).encode("utf-8"),
-            )
-            if output_bytes_used + actual_bytes > _MAX_VERIFICATION_OUTPUT_BYTES:
+        if len(worker_result) == 4:  # compatibility with patched legacy workers
+            status, actual, error, duration = worker_result
+            stdout = ""
+            stderr = ""
+        else:
+            status, actual, error, duration, stdout, stderr = worker_result
+        output_bytes = len(
+            json.dumps(
+                {"actual": actual, "stdout": stdout, "stderr": stderr},
+                allow_nan=False,
+            ).encode("utf-8"),
+        )
+        if status in {"PASSED", "FAILED", "ERROR"}:
+            if output_bytes_used + output_bytes > _MAX_VERIFICATION_OUTPUT_BYTES:
                 status = "ERROR"
                 actual = None
+                stdout = ""
+                stderr = ""
                 error = (
                     "The verification output budget of "
                     f"{_MAX_VERIFICATION_OUTPUT_BYTES} bytes was exhausted."
                 )
                 output_budget_exhausted = True
             else:
-                output_bytes_used += actual_bytes
+                output_bytes_used += output_bytes
         if status == "PASSED" and actual != valid_case["expected"]:
             status = "FAILED"
         results.append(
@@ -1055,6 +1113,8 @@ def run_tests(
                 expected_behavior_valid=valid_case["expected_behavior_valid"],
                 function=valid_case["function"],
                 sub_requirement_id=valid_case["sub_requirement_id"],
+                stdout=stdout,
+                stderr=stderr,
             )
         )
 

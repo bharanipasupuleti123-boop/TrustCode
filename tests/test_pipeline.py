@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from backend.requirements.extractor import extract_requirements
-from backend.verification.pipeline import run_pipeline
+from backend.verification.pipeline import _requirement_records, run_pipeline
 from backend.verification.test_runner import execution_sandbox_status
 
 
@@ -400,6 +400,19 @@ class VerificationPipelineTests(unittest.TestCase):
                 "..\\outside",
                 self.config,
             )
+
+
+class RequirementModelIntegrationTests(unittest.TestCase):
+    def test_pipeline_normalizes_person1_extraction_result(self) -> None:
+        extraction = extract_requirements("Validate the email address.")
+
+        records = _requirement_records(extraction)
+
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["requirement_id"], "REQ-001")
+        self.assertEqual(records[0]["description"], "Validate the email address.")
+        self.assertEqual(records[0]["index"], 1)
+        self.assertFalse(records[0]["ambiguous"])
 
 
 if __name__ == "__main__":

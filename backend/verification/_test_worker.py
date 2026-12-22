@@ -7,12 +7,41 @@ import json
 import math
 import os
 import sys
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Any
 
 
 _MAX_FUNCTION_RESULT_BYTES = 128_000
 _MAX_ERROR_MESSAGE_CHARS = 4_096
+_MAX_CAPTURED_OUTPUT_CHARS = 8_192
+
+
+class _BoundedTextCapture:
+    """Capture a limited amount of untrusted stdout or stderr text."""
+
+    def __init__(self, limit: int = _MAX_CAPTURED_OUTPUT_CHARS) -> None:
+        self.limit = limit
+        self.value = ""
+        self.truncated = False
+
+    def write(self, text: str) -> int:
+        if not isinstance(text, str):
+            raise TypeError("text stream writes require strings")
+        available = max(0, self.limit - len(self.value))
+        self.value += text[:available]
+        if len(text) > available:
+            self.truncated = True
+        return len(text)
+
+    def flush(self) -> None:
+        """Match the minimal text-stream interface used by print()."""
+
+    def getvalue(self) -> str:
+        """Return captured text and a marker when the cap was reached."""
+        if self.truncated:
+            return self.value + "\n[output truncated]"
+        return self.value
 
 
 def _write_result(path: Path, result: dict[str, Any]) -> None:
@@ -71,29 +100,34 @@ def main() -> int:
         )
         return 0
 
+    stdout_capture = _BoundedTextCapture()
+    stderr_capture = _BoundedTextCapture()
     try:
         args = json.load(sys.stdin)["args"]
-        spec = importlib.util.spec_from_file_location(
-            "trustcode_submitted_source",
-            source_file,
-        )
-        if spec is None or spec.loader is None:
-            raise ImportError(f"Could not load submitted source: {source_file.name}")
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-
-        function = getattr(module, function_name, None)
-        if not callable(function):
-            _write_result(
-                result_file,
-                {
-                    "outcome": "missing_function",
-                    "error_message": f"Function {function_name!r} was not found.",
-                },
+        with redirect_stdout(stdout_capture), redirect_stderr(stderr_capture):
+            spec = importlib.util.spec_from_file_location(
+                "trustcode_submitted_source",
+                source_file,
             )
-            return 0
+            if spec is None or spec.loader is None:
+                raise ImportError(f"Could not load submitted source: {source_file.name}")
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
 
-        actual = function(*args)
+            function = getattr(module, function_name, None)
+            if not callable(function):
+                _write_result(
+                    result_file,
+                    {
+                        "outcome": "missing_function",
+                        "error_message": f"Function {function_name!r} was not found.",
+                        "stdout": stdout_capture.getvalue(),
+                        "stderr": stderr_capture.getvalue(),
+                    },
+                )
+                return 0
+
+            actual = function(*args)
         try:
             encoded_actual = json.dumps(actual, allow_nan=False)
         except (TypeError, ValueError, OverflowError, RecursionError) as exc:
@@ -105,6 +139,8 @@ def main() -> int:
                         "Function returned a non-JSON-serializable value: "
                         f"{type(exc).__name__}: {exc}"
                     )[:_MAX_ERROR_MESSAGE_CHARS],
+                    "stdout": stdout_capture.getvalue(),
+                    "stderr": stderr_capture.getvalue(),
                 },
             )
             return 0
@@ -117,13 +153,20 @@ def main() -> int:
                     "error_message": (
                         "Function output exceeds the 128000-byte per-test limit."
                     ),
+                    "stdout": stdout_capture.getvalue(),
+                    "stderr": stderr_capture.getvalue(),
                 },
             )
             return 0
 
         _write_result(
             result_file,
-            {"outcome": "ok", "actual": json.loads(encoded_actual)},
+            {
+                "outcome": "ok",
+                "actual": json.loads(encoded_actual),
+                "stdout": stdout_capture.getvalue(),
+                "stderr": stderr_capture.getvalue(),
+            },
         )
     except BaseException as exc:
         try:
@@ -134,6 +177,8 @@ def main() -> int:
                     "error_message": (
                         f"{type(exc).__name__}: {exc}"
                     )[:_MAX_ERROR_MESSAGE_CHARS],
+                    "stdout": stdout_capture.getvalue(),
+                    "stderr": stderr_capture.getvalue(),
                 },
             )
         except OSError:

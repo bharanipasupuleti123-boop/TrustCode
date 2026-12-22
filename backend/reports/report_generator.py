@@ -130,6 +130,7 @@ def _evidence_explanation(
     status: str,
     evidence: list[Mapping[str, Any]],
     missing_ids: list[str],
+    requirement: Mapping[str, Any],
 ) -> str:
     if not evidence:
         if missing_ids:
@@ -147,7 +148,7 @@ def _evidence_explanation(
         for relationship in _RELATIONSHIP_FIELDS
     }
     for record in evidence:
-        relationship = evidence_relationship(record)
+        relationship = evidence_relationship(record, requirement)
         grouped[relationship].append(_reference_label(record))
 
     if status == "UNKNOWN":
@@ -272,6 +273,12 @@ def _traceable_evidence(
         and _text(tool_finding.get("status")) is not None
         else None
     )
+    if tool_status is not None:
+        tool_status = {
+            "PASS": "PASSED",
+            "FAIL": "FAILED",
+            "NOT_EXECUTED": "NOT_RUN",
+        }.get(tool_status, tool_status)
     evidence_type = (_text(evidence.get("evidence_type")) or "").upper()
     if evidence_type == "FUNCTIONAL" and tool_status == "FAILED":
         classification = "FUNCTIONAL_FAILURE"
@@ -363,7 +370,7 @@ def _requirement_report(
         for relationship in _RELATIONSHIP_FIELDS
     }
     for evidence in selected:
-        relationship = evidence_relationship(evidence)
+        relationship = evidence_relationship(evidence, requirement)
         field = _RELATIONSHIP_FIELDS[relationship]
         relationship_evidence[field].append(_traceable_evidence(
             evidence,
@@ -386,7 +393,7 @@ def _requirement_report(
         if evidence_type is None:
             continue
         category = _EVIDENCE_CATEGORIES.get(evidence_type.upper())
-        relationship = evidence_relationship(evidence)
+        relationship = evidence_relationship(evidence, requirement)
         if category is not None:
             categories[category].append(_traceable_evidence(
                 evidence,
@@ -420,7 +427,12 @@ def _requirement_report(
             + "."
         )
 
-    explanation = _evidence_explanation(status, selected, missing_references)
+    explanation = _evidence_explanation(
+        status,
+        selected,
+        missing_references,
+        requirement,
+    )
     if status == "UNKNOWN" and evidence_gaps:
         explanation += " Verification gaps: " + " ".join(evidence_gaps)
 
@@ -623,6 +635,16 @@ def generate_report(
         if requirement_count
         else None
     )
+    unknown_requirement_count = verdict_distribution["UNKNOWN"]
+    known_requirement_count = requirement_count - unknown_requirement_count
+    known_status_coverage = (
+        round(known_requirement_count * 100 / requirement_count, 1)
+        if requirement_count
+        else None
+    )
+    contradictory_finding_count = sum(
+        len(item["contradicting_evidence"]) for item in report_requirements
+    )
 
     conflicting_evidence = []
     for item in report_requirements:
@@ -744,6 +766,11 @@ def generate_report(
         "requirements_with_evidence": requirements_with_evidence,
         "requirements_without_evidence": requirements_without_evidence,
         "evidence_coverage_percent": evidence_coverage,
+        "known_requirement_count": known_requirement_count,
+        "unknown_requirement_count": unknown_requirement_count,
+        "known_status_coverage_percent": known_status_coverage,
+        "known_evidence_coverage_percent": known_status_coverage,
+        "contradictory_finding_count": contradictory_finding_count,
         "requirements_with_functional_tests": (
             requirement_count - len(requirements_without_test_evidence)
         ),
@@ -769,6 +796,11 @@ def generate_report(
         "functional_test_count": len(evidence_by_category["functional_test_results"]),
         "static_finding_count": len(evidence_by_category["static_analysis_findings"]),
         "security_finding_count": len(evidence_by_category["security_findings"]),
+        "known_requirement_count": known_requirement_count,
+        "unknown_requirement_count": unknown_requirement_count,
+        "known_status_coverage_percent": known_status_coverage,
+        "known_evidence_coverage_percent": known_status_coverage,
+        "contradictory_finding_count": contradictory_finding_count,
         "verdict_distribution": verdict_distribution,
         "functional_test_status_distribution": functional_status_distribution,
         "error_count": len(errors),
@@ -820,10 +852,15 @@ def generate_report(
             "analysis_warnings": _json_safe(warnings),
         },
         "conflicting_evidence": conflicting_evidence,
+        "contradictory_finding_count": contradictory_finding_count,
         "unmapped_or_unassociated_evidence": unmapped_or_unassociated,
         "analyzer_statuses": _json_safe(analyzer_statuses),
         "limitations": limitations,
         "recommended_next_actions": recommended_next_actions,
+        "known_requirement_count": known_requirement_count,
+        "unknown_requirement_count": unknown_requirement_count,
+        "known_status_coverage_percent": known_status_coverage,
+        "known_evidence_coverage_percent": known_status_coverage,
         "trust_score": trust_score,
         "trust_score_note": (
             "Average of requirements with conclusive evidence: satisfied = 100, partially satisfied = 50, and not satisfied = 0. Unknown or unverified requirements are excluded. N/A means no requirement had a conclusive outcome. This is an evidence summary for the submitted requirements, not a general code quality or security rating."

@@ -110,6 +110,39 @@ class StaticAnalyzerTests(unittest.TestCase):
             any(item["evidence_type"] == "function" for item in findings),
         )
 
+    def test_reports_suspicious_execution_subprocess_and_deserialization_patterns(self) -> None:
+        self.source_file.write_text(
+            "import pickle, subprocess, yaml\n"
+            "def inspect(value):\n"
+            "    eval(value)\n"
+            "    exec(value)\n"
+            "    subprocess.run(value)\n"
+            "    subprocess.run(value, shell=True)\n"
+            "    pickle.loads(value)\n"
+            "    yaml.load(value)\n"
+            "    yaml.load(value, Loader=yaml.SafeLoader)\n",
+            encoding="utf-8",
+        )
+
+        findings = analyze_source(self.source_file)
+        by_type = {item["finding_type"]: item for item in findings if "finding_type" in item}
+
+        self.assertIn("dynamic_code_execution", by_type)
+        self.assertIn("unsafe_subprocess", by_type)
+        self.assertIn("shell_execution", by_type)
+        self.assertIn("unsafe_deserialization", by_type)
+        for finding_type in (
+            "dynamic_code_execution",
+            "unsafe_subprocess",
+            "shell_execution",
+            "unsafe_deserialization",
+        ):
+            finding = by_type[finding_type]
+            self.assertTrue(finding["finding_id"])
+            self.assertEqual(finding["requirement_id"], None)
+            self.assertGreaterEqual(finding["confidence"], 0.0)
+            self.assertGreaterEqual(finding["line_start"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

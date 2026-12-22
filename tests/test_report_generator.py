@@ -266,6 +266,10 @@ class ReportGeneratorTests(unittest.TestCase):
         self.assertIn("No evidence was supplied", requirement["explanation"])
         self.assertTrue(requirement["evidence_gaps"])
         self.assertEqual(requirement["functional_test_results"], [])
+        self.assertIsNone(report["trust_score"])
+        self.assertEqual(report["known_requirement_count"], 0)
+        self.assertEqual(report["unknown_requirement_count"], 1)
+        self.assertEqual(report["known_evidence_coverage_percent"], 0.0)
 
     def test_assessment_evidence_ids_absent_from_records_are_not_fabricated(self) -> None:
         assessment = dict(self.assessments[0])
@@ -322,6 +326,10 @@ class ReportGeneratorTests(unittest.TestCase):
         self.assertEqual(report["verdict_distribution"]["SATISFIED"], 1)
         self.assertEqual(report["verdict_distribution"]["UNKNOWN"], 1)
         self.assertEqual(report["requirement_coverage"]["evidence_coverage_percent"], 100)
+        self.assertEqual(report["known_requirement_count"], 1)
+        self.assertEqual(report["unknown_requirement_count"], 1)
+        self.assertEqual(report["known_evidence_coverage_percent"], 50.0)
+        self.assertEqual(report["contradictory_finding_count"], 0)
         self.assertEqual(report["requirements"][0]["category"], "FUNCTIONAL")
         self.assertEqual(report["requirements"][1]["category"], "UNCLASSIFIED")
         self.assertEqual(report["functional_test_results"][0]["test_status"], "PASSED")
@@ -381,6 +389,7 @@ class ReportGeneratorTests(unittest.TestCase):
                 }
             ],
         )
+        self.assertEqual(report["contradictory_finding_count"], 1)
         self.assertEqual(report["requirements"][0]["status"], "UNKNOWN")
 
     def test_html_escapes_all_untrusted_content(self) -> None:

@@ -65,6 +65,11 @@ A 120-second aggregate execution budget bounds each verification request, in
 addition to the per-test timeout. If isolation cannot be established, the
 worker fails without executing submitted code.
 
+Namespace and process isolation reduce exposure but are not an absolute
+security guarantee. Keep the service patched, use dedicated worker hosts for
+high-risk workloads, and do not treat a successful sandbox probe as proof that
+all host or kernel escape risks are eliminated.
+
 The API accepts bounded JSON source and test inputs, limits verification
 requests to 30 per minute per server process and two concurrent verifications
 by default, and uses private per-run temporary directories. The rate limiter

@@ -51,7 +51,11 @@ from backend.reports.report_generator import (
     generate_html_report,
     generate_json_report,
 )
-from backend.requirements.models import AtomicRequirement
+from backend.requirements.models import (
+    AtomicRequirement,
+    Requirement,
+    RequirementExtractionResult,
+)
 from backend.verification import security_analyzer, static_analyzer, test_runner
 
 
@@ -75,8 +79,10 @@ def _validate_records(value: Any, label: str) -> list[Mapping[str, Any]]:
 
 
 def _requirement_records(value: Any) -> list[Mapping[str, Any]]:
-    """Accept extracted requirement models and their serialized field names."""
-    if isinstance(value, AtomicRequirement):
+    """Accept Person 1's result/model types and legacy serialized fields."""
+    if isinstance(value, RequirementExtractionResult):
+        candidates = list(value.requirements)
+    elif isinstance(value, (AtomicRequirement, Requirement)):
         candidates = [value]
     elif isinstance(value, Mapping):
         candidates = [value]
@@ -91,6 +97,11 @@ def _requirement_records(value: Any) -> list[Mapping[str, Any]]:
     for candidate in candidates:
         if isinstance(candidate, AtomicRequirement):
             candidate = candidate.to_dict()
+        elif isinstance(candidate, Requirement):
+            record = candidate.model_dump()
+            record["description"] = candidate.atomic_text
+            record["ambiguous"] = candidate.is_ambiguous
+            candidate = record
         if not isinstance(candidate, Mapping):
             raise TypeError(
                 "Every item in requirements must be a mapping or an "
@@ -296,8 +307,9 @@ def run_pipeline(
 ) -> dict[str, Any]:
     """Execute the full verification flow and return its results and paths.
 
-    Requirements are mappings with non-empty ``requirement_id`` values, or
-    extracted :class:`AtomicRequirement` records (``id``/``text``). Test cases
+    Requirements may be mappings with non-empty ``requirement_id`` values,
+    legacy :class:`AtomicRequirement` records, or Person 1's
+    :class:`RequirementExtractionResult`. Test cases
     use the ``test_id``, ``function``, ``args`` and ``expected`` interface
     accepted by :func:`test_runner.run_tests`;
     ``requirement_id`` is optional and is never inferred.

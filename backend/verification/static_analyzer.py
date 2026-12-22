@@ -1,11 +1,11 @@
 """Static structural analysis of Python source without executing it.
 
-``analyze_source`` returns a list of evidence dictionaries. Every finding has
-the keys ``evidence_type``, ``source_tool``, ``source_tool_version``,
-``finding``, ``file``, ``line_start``, ``line_end``, ``severity``,
-``relationship``, and ``requirement_id``. AST observations use ``OBSERVES``;
-they are not claims of functional correctness and are not mapped to
-requirements unless a trustworthy mapping mechanism is added.
+``analyze_source`` returns findings with stable IDs, finding types, severity,
+confidence, file and line locations. It reports structure, syntax errors,
+dynamic ``eval``/``exec``, process and shell calls, and common unsafe
+deserialization calls. Findings are static observations, not proof of
+functional incorrectness or security, and are not assigned requirement IDs
+without a reliable direct mapping.
 
 Only Python's built-in parser and AST are used. Pylint is not integrated;
 this avoids an optional dependency and ensures analysis does not execute
@@ -15,6 +15,7 @@ submitted source.
 from __future__ import annotations
 
 import ast
+import hashlib
 import platform
 import tokenize
 from pathlib import Path
@@ -33,8 +34,15 @@ def _finding(
     severity: str = "INFO",
     line_start: int | None = None,
     line_end: int | None = None,
+    finding_type: str | None = None,
+    confidence: float = 0.9,
 ) -> dict[str, Any]:
+    category = finding_type or f"{evidence_type}_observation"
+    identity = f"{file}\0{category}\0{line_start}\0{finding}"
+    finding_id = "STA-" + hashlib.sha256(identity.encode("utf-8")).hexdigest()[:12]
     return {
+        "finding_id": finding_id,
+        "finding_type": category,
         "evidence_type": evidence_type,
         "source_tool": _SOURCE_TOOL,
         "source_tool_version": _SOURCE_TOOL_VERSION,
@@ -43,9 +51,112 @@ def _finding(
         "line_start": line_start,
         "line_end": line_end,
         "severity": severity,
+        "confidence": confidence,
         "relationship": "OBSERVES",
         "requirement_id": None,
+        "description": finding,
     }
+
+
+def _call_name(node: ast.AST) -> str | None:
+    """Return a dotted call target name without executing or resolving it."""
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        parent = _call_name(node.value)
+        return f"{parent}.{node.attr}" if parent else node.attr
+    return None
+
+
+def _safe_yaml_loader(call: ast.Call) -> bool:
+    """Recognize a small set of explicit safe YAML loader names."""
+    for keyword in call.keywords:
+        if keyword.arg != "Loader":
+            continue
+        loader_name = _call_name(keyword.value)
+        if loader_name and loader_name.rsplit(".", 1)[-1] in {
+            "SafeLoader",
+            "CSafeLoader",
+        }:
+            return True
+    return False
+
+
+def _risky_call_findings(tree: ast.Module, file: str) -> list[dict[str, Any]]:
+    """Identify suspicious calls with conservative, syntax-only heuristics."""
+    findings: list[dict[str, Any]] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        call_name = _call_name(node.func)
+        if call_name is None:
+            continue
+
+        finding_type: str | None = None
+        severity = "MEDIUM"
+        confidence = 0.85
+        description = ""
+        if call_name in {"eval", "exec", "builtins.eval", "builtins.exec"}:
+            finding_type = "dynamic_code_execution"
+            severity = "HIGH"
+            description = (
+                f"Call to {call_name} can execute dynamically supplied code; "
+                "review whether the input is trusted and necessary."
+            )
+        elif call_name in {"os.system", "os.popen", "commands.getoutput", "commands.getstatusoutput"}:
+            finding_type = "shell_execution"
+            severity = "HIGH"
+            description = (
+                f"Call to {call_name} invokes a shell and may expose command injection risk."
+            )
+        elif call_name.startswith("subprocess.") and call_name.rsplit(".", 1)[-1] in {
+            "run",
+            "Popen",
+            "call",
+            "check_call",
+            "check_output",
+        }:
+            shell_true = any(
+                keyword.arg == "shell"
+                and isinstance(keyword.value, ast.Constant)
+                and keyword.value.value is True
+                for keyword in node.keywords
+            )
+            finding_type = "shell_execution" if shell_true else "unsafe_subprocess"
+            severity = "HIGH" if shell_true else "MEDIUM"
+            description = (
+                f"Call to {call_name} uses shell=True; review command construction."
+                if shell_true
+                else (
+                    f"Call to {call_name} launches a process; verify arguments are "
+                    "controlled and shell execution remains disabled."
+                )
+            )
+        elif (
+            call_name in {"pickle.load", "pickle.loads", "marshal.load", "marshal.loads", "dill.load", "dill.loads", "yaml.unsafe_load", "yaml.unsafe_load_all", "jsonpickle.decode"}
+            or (call_name in {"yaml.load", "yaml.load_all"} and not _safe_yaml_loader(node))
+        ):
+            finding_type = "unsafe_deserialization"
+            severity = "HIGH"
+            description = (
+                f"Call to {call_name} may deserialize untrusted data into executable "
+                "or unsafe objects; verify the data source and loader."
+            )
+
+        if finding_type is not None:
+            findings.append(
+                _finding(
+                    evidence_type="STATIC",
+                    finding=description,
+                    file=file,
+                    severity=severity,
+                    line_start=node.lineno,
+                    line_end=getattr(node, "end_lineno", node.lineno),
+                    finding_type=finding_type,
+                    confidence=confidence,
+                )
+            )
+    return findings
 
 
 def _import_description(node: ast.Import | ast.ImportFrom) -> str:
@@ -126,6 +237,7 @@ def _describe_structure(tree: ast.Module, file: str) -> list[dict[str, Any]]:
             file=file,
         ),
     )
+    findings.extend(_risky_call_findings(tree, file))
     return findings
 
 
@@ -169,6 +281,8 @@ def analyze_source(source_file: str | Path) -> list[dict[str, Any]]:
                     severity="ERROR",
                     line_start=exc.lineno,
                     line_end=exc.end_lineno,
+                    finding_type="syntax_error",
+                    confidence=1.0,
                 )
             ]
         except (ValueError, TypeError, MemoryError, RecursionError) as exc:

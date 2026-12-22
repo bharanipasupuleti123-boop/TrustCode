@@ -3,8 +3,17 @@
 from __future__ import annotations
 
 import unittest
+from collections.abc import Mapping
+
+from pydantic import ValidationError
 
 from backend.evidence.fusion import assess_requirements, decide_status
+from backend.evidence.normalizer import (
+    EvidenceRecord,
+    EvidenceRelationship,
+    EvidenceSource,
+    normalize_evidence,
+)
 
 
 class EvidenceFusionTests(unittest.TestCase):
@@ -53,6 +62,64 @@ class EvidenceFusionTests(unittest.TestCase):
         self.assertIn("E-1", assessment["explanation"])
         self.assertIn("tested scope", assessment["explanation"])
         self.assertIn("not proof", assessment["explanation"])
+
+    def test_normalizer_returns_shared_pydantic_evidence_record(self) -> None:
+        evidence = normalize_evidence(
+            functional_results=[
+                {
+                    "test_id": "TEST-1",
+                    "requirement_id": "REQ-1",
+                    "status": "PASSED",
+                    "expected_output": 4,
+                    "actual_output": 4,
+                    "file": "pricing.py",
+                    "function": "calculate_total",
+                    "line_start": 4,
+                    "line_end": 8,
+                    "run_id": "RUN-1",
+                }
+            ]
+        )
+
+        self.assertIsInstance(evidence[0], EvidenceRecord)
+        self.assertIsInstance(evidence[0], Mapping)
+        self.assertEqual(evidence[0].source, EvidenceSource.FUNCTIONAL_TEST.value)
+        self.assertEqual(evidence[0].relationship, EvidenceRelationship.SUPPORTS.value)
+        self.assertEqual(evidence[0]["requirement_id"], "REQ-1")
+        self.assertEqual(evidence[0].file_path, "pricing.py")
+        self.assertEqual(evidence[0].function_name, "calculate_total")
+        self.assertEqual(evidence[0].confidence, 1.0)
+
+    def test_unmapped_static_and_security_findings_remain_insufficient(self) -> None:
+        evidence = normalize_evidence(
+            static_findings=[
+                {
+                    "finding_id": "STA-1",
+                    "finding": "eval call detected.",
+                    "finding_type": "dynamic_code_execution",
+                    "line_start": 12,
+                }
+            ],
+            security_findings={"status": "COMPLETED", "findings": []},
+        )
+
+        self.assertEqual(len(evidence), 1)
+        self.assertIsNone(evidence[0].requirement_id)
+        self.assertEqual(evidence[0].source, EvidenceSource.STATIC_ANALYSIS.value)
+        self.assertEqual(evidence[0].relationship, EvidenceRelationship.INSUFFICIENT.value)
+
+    def test_evidence_model_rejects_invalid_confidence_or_relationship(self) -> None:
+        base = {
+            "evidence_id": "E-1",
+            "source": "FUNCTIONAL_TEST",
+            "evidence_type": "FUNCTIONAL",
+            "relationship": "SUPPORTS",
+        }
+
+        with self.assertRaises(ValidationError):
+            EvidenceRecord(**base, confidence=2.0)
+        with self.assertRaises(ValidationError):
+            EvidenceRecord(**{**base, "relationship": "MAYBE"})
 
     def test_not_satisfied_when_reliable_direct_counter_evidence_exists(self) -> None:
         assessment = assess_requirements(
@@ -156,6 +223,35 @@ class EvidenceFusionTests(unittest.TestCase):
         self.assertEqual(assessment["status"], "UNKNOWN")
         self.assertEqual(assessment["insufficient_evidence_ids"], [])
         self.assertIn("not associated", " ".join(assessment["evidence_gaps"]))
+
+    def test_security_relationship_only_applies_to_confirmed_security_requirement(self) -> None:
+        finding = self.evidence(
+            "E-SEC-DIRECT",
+            "CONTRADICTS",
+            evidence_type="SECURITY",
+            requirement_category="SECURITY",
+            security_relevance_confirmed=True,
+        )
+        requirements = [
+            self.requirement(
+                requirement_id="REQ-FUNCTIONAL",
+                category="FUNCTIONAL",
+            ),
+            self.requirement(
+                requirement_id="REQ-SECURITY",
+                category="SECURITY",
+            ),
+        ]
+        finding["requirement_id"] = "REQ-FUNCTIONAL"
+        unrelated = assess_requirements(requirements[:1], [finding])[0]
+
+        finding["requirement_id"] = "REQ-SECURITY"
+        relevant = assess_requirements(requirements[1:], [finding])[0]
+
+        self.assertEqual(unrelated["status"], "UNKNOWN")
+        self.assertEqual(unrelated["insufficient_evidence_ids"], ["E-SEC-DIRECT"])
+        self.assertEqual(relevant["status"], "NOT_SATISFIED")
+        self.assertEqual(relevant["contradicting_evidence_ids"], ["E-SEC-DIRECT"])
 
     def test_unmapped_test_is_not_associated_by_function_or_file(self) -> None:
         unmapped = self.evidence(

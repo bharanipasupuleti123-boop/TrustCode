@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+from backend.verification._test_worker import _BoundedTextCapture
 from backend.verification.test_runner import (
     _bubblewrap_command,
     _terminate_process_tree,
@@ -433,6 +434,12 @@ class TestRunnerTests(unittest.TestCase):
 
 
 class SandboxPolicyTests(unittest.TestCase):
+    def test_worker_output_capture_is_bounded(self) -> None:
+        capture = _BoundedTextCapture(limit=5)
+
+        self.assertEqual(capture.write("abcdefgh"), 8)
+        self.assertEqual(capture.getvalue(), "abcde\n[output truncated]")
+
     def test_legacy_opt_in_cannot_bypass_missing_os_sandbox(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             source = Path(temp_dir) / "submitted.py"
@@ -453,8 +460,78 @@ class SandboxPolicyTests(unittest.TestCase):
                 )[0]
 
         self.assertEqual(result["status"], "NOT_RUN")
+        self.assertEqual(result["verification_status"], "NOT_EXECUTED")
         self.assertIn("Execution disabled", result["error_message"])
         self.assertFalse(marker.exists())
+
+    def test_results_expose_canonical_status_and_captured_streams(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            source = Path(temp_dir) / "submitted.py"
+            source.write_text("def target():\n    return 1\n", encoding="utf-8")
+            with (
+                patch(
+                    "backend.verification.test_runner.execution_sandbox_status",
+                    return_value={"enabled": True, "reason": None},
+                ),
+                patch(
+                    "backend.verification.test_runner._run_worker",
+                    return_value=("PASSED", 1, None, 0.01, "worker stdout", "worker stderr"),
+                ),
+            ):
+                result = run_tests(
+                    source,
+                    [
+                        {
+                            "test_id": "TEST-STREAMS",
+                            "requirement_id": "REQ-1",
+                            "function": "target",
+                            "args": [],
+                            "expected": 1,
+                        }
+                    ],
+                )[0]
+
+        self.assertEqual(result["status"], "PASSED")
+        self.assertEqual(result["verification_status"], "PASS")
+        self.assertEqual(result["stdout"], "worker stdout")
+        self.assertEqual(result["stderr"], "worker stderr")
+
+    def test_canonical_statuses_cover_fail_error_and_not_executed(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            source = Path(temp_dir) / "submitted.py"
+            source.write_text("def target():\n    return 1\n", encoding="utf-8")
+            with (
+                patch(
+                    "backend.verification.test_runner.execution_sandbox_status",
+                    return_value={"enabled": True, "reason": None},
+                ),
+                patch(
+                    "backend.verification.test_runner._run_worker",
+                    side_effect=[
+                        ("PASSED", 1, None, 0.01, "", ""),
+                        ("PASSED", 2, None, 0.01, "", ""),
+                        ("ERROR", None, "worker error", 0.01, "", ""),
+                        ("NOT_RUN", None, "not executed", 0.0, "", ""),
+                    ],
+                ),
+            ):
+                results = run_tests(
+                    source,
+                    [
+                        {
+                            "test_id": f"TEST-{index}",
+                            "function": "target",
+                            "args": [],
+                            "expected": 1,
+                        }
+                        for index in range(1, 5)
+                    ],
+                )
+
+        self.assertEqual(
+            [result["verification_status"] for result in results],
+            ["PASS", "FAIL", "ERROR", "NOT_EXECUTED"],
+        )
 
     def test_verification_execution_has_a_total_budget(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
