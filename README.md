@@ -132,6 +132,63 @@ request limit defaults to 30 and can be changed with
 Each worker result is capped at 128,000 JSON bytes, and total returned
 functional output is capped at 2,500,000 bytes per verification.
 
+### Requirement intelligence and mapping interface
+
+`backend.requirements.extractor.extract_requirements(text)` returns a
+`RequirementExtractionResult`. It contains `original_input`, a `requirements`
+list, `total_requirements`, `ambiguous_count`, and an optional `error`. Each
+`Requirement` contains `requirement_id`, the complete `original_text`, one
+`atomic_text`, `priority`, `is_ambiguous`, `ambiguity_reason`, and `keywords`.
+The deterministic extractor splits common coordinated actions such as
+“validate input and hash passwords”; it does not perform advanced semantic
+analysis, so complex compound statements can still need review. Invalid
+non-string input returns an empty result with an error. Empty string input
+returns an empty result without an error.
+
+`backend.mapping.ast_mapper.analyze_python_source(source, file_path)` returns
+an `ASTAnalysisResult` with `parsed`, `error`, `file_path`, and `locations`.
+Each `CodeLocation` includes the node type and name, qualified name, start and
+end lines, docstring, and searchable identifiers. This parser uses Python's
+AST and does not execute source code. Use
+`map_requirements_to_code_result(source, extraction)` for a typed
+`RequirementCodeMappingResult`; `map_requirements_to_code(...)` remains a
+JSON-ready dictionary wrapper. Every location is labelled as a candidate, not
+as proof that the requirement is implemented correctly.
+
+`backend.mapping.test_mapper.load_test_cases(json_text)` accepts a JSON array
+or an object containing `test_cases` or `tests`. Test records can use `test_id`
+or `id`, `description`/`name`, and `requirement_ids` or `requirement_id`; the
+original JSON object is retained as the case's `payload`. Malformed JSON raises
+`json.JSONDecodeError`, while valid JSON with an unsupported shape raises
+`ValueError`.
+
+Use `map_tests_to_requirements_result(test_cases, extraction)` for the typed
+`TestRequirementMappingResult`. Its `mappings` distinguish `explicit`,
+`inferred`, and `unmapped` associations. `coverage` reports explicit test IDs
+separately from inferred candidate test IDs. The aggregate `coverage_ratio`
+counts either kind of association, so use the per-requirement statuses when
+reporting the strength of coverage. An explicit reference or inferred keyword
+match does not establish that the test passes or proves requirement behavior.
+`map_tests_to_requirements(...)` keeps a JSON-ready dictionary interface for
+existing consumers.
+
+Example integration:
+
+```python
+from backend.mapping.ast_mapper import analyze_python_source, map_requirements_to_code_result
+from backend.mapping.test_mapper import load_test_cases, map_tests_to_requirements_result
+from backend.requirements.extractor import extract_requirements
+
+extraction = extract_requirements("Validate user input and hash passwords.")
+ast_result = analyze_python_source(source, file_path="submission.py")
+code_candidates = map_requirements_to_code_result(source, extraction)
+test_cases = load_test_cases(test_json)
+test_coverage = map_tests_to_requirements_result(test_cases, extraction)
+```
+
+Each typed result can be serialized with Pydantic's `model_dump()` or
+`model_dump_json()` methods.
+
 ## React frontend
 
 With the backend still running, open a second PowerShell window and start the

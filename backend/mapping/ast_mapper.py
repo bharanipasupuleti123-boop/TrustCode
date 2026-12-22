@@ -1,172 +1,293 @@
-"""Map atomic requirements to evidence locations in Python source code.
+"""Parse Python source and produce explainable requirement-code candidates.
 
-This module relies on Python's built-in :mod:`ast` module to analyse submitted
-source code, gathering:
-
-* functions (including ``async`` functions),
-* classes,
-* imports, and
-* module/global variable assignments.
-
-Every captured node becomes a :class:`~backend.requirements.models.CodeLocation`
-carrying its node type, identifier name and 1-based line number. Atomic
-requirements are then linked to the code locations whose identifiers share
-significant keywords. Invalid Python is handled gracefully instead of raising.
+The analysis uses :mod:`ast` only and never executes submitted code. A lexical
+match can surface a candidate location for review; it is not evidence that the
+location correctly implements the requirement.
 """
 
 from __future__ import annotations
 
 import ast
 import re
-from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from collections.abc import Iterable, Mapping
+from typing import Any, Optional, Sequence, Set
 
 from ..requirements.extractor import extract_keywords
 from ..requirements.models import (
+    ASTAnalysisResult,
     AtomicRequirement,
     CodeLocation,
+    Requirement,
+    RequirementCodeMappingResult,
     RequirementEvidenceMapping,
+    RequirementExtractionResult,
 )
 
-#: Identifier-name splitter used to decompound ``snake_case``/``camelCase``.
 _IDENTIFIER_SUBWORD_RE = re.compile(
     r"[A-Z]+(?=[A-Z][a-z]|\b)|[A-Z]?[a-z]+|[0-9]+",
 )
 
 
 def split_identifier(name: str) -> Set[str]:
-    """Decompound an identifier name into lowercase sub-words.
+    """Decompound an identifier into lowercase words.
 
-    ``final_checkout`` -> ``{"final", "checkout"}``.
+    ``final_checkout`` and ``finalCheckout`` both produce ``final`` and
+    ``checkout``. Acronyms and digits are retained as separate tokens.
     """
-    return set(m.group(0).lower() for m in _IDENTIFIER_SUBWORD_RE.finditer(name))
+    return {match.group(0).lower() for match in _IDENTIFIER_SUBWORD_RE.finditer(name)}
 
 
-def _code_location_for_node(node: ast.AST) -> Optional[CodeLocation]:
-    """Build a :class:`CodeLocation` for a supported AST node, else ``None``."""
-    if isinstance(node, ast.FunctionDef):
-        return CodeLocation("function", node.name, node.lineno)
-    if isinstance(node, ast.AsyncFunctionDef):
-        return CodeLocation("async_function", node.name, node.lineno)
-    if isinstance(node, ast.ClassDef):
-        return CodeLocation("class", node.name, node.lineno)
-    if isinstance(node, ast.Import):
-        first = node.names[0] if node.names else None
-        if first is None:
-            return None
-        name = first.asname or first.name.split(".")[0]
-        return CodeLocation("import", name, node.lineno)
-    if isinstance(node, ast.ImportFrom):
-        return CodeLocation("import", node.module or "", node.lineno)
-    if isinstance(node, (ast.Assign, ast.AnnAssign)):
-        target = node.target if isinstance(node, ast.AnnAssign) else (
-            node.targets[0] if node.targets else None
+def _target_names(target: ast.AST) -> list[str]:
+    """Return names bound by an assignment target, including tuple targets."""
+    if isinstance(target, ast.Name):
+        return [target.id]
+    if isinstance(target, (ast.Tuple, ast.List)):
+        return [name for element in target.elts for name in _target_names(element)]
+    return []
+
+
+def _node_identifiers(node: ast.AST) -> list[str]:
+    """Collect names, attributes, parameters and imported symbols in one node."""
+    identifiers: set[str] = set()
+    for child in ast.walk(node):
+        if isinstance(child, ast.Name):
+            identifiers.add(child.id)
+        elif isinstance(child, ast.Attribute):
+            identifiers.add(child.attr)
+        elif isinstance(child, ast.arg):
+            identifiers.add(child.arg)
+        elif isinstance(child, ast.alias):
+            identifiers.add(child.asname or child.name)
+    return sorted(identifiers)
+
+
+class _LocationVisitor(ast.NodeVisitor):
+    """Collect source locations while retaining qualified parent scopes."""
+
+    def __init__(self, file_path: str) -> None:
+        self.file_path = file_path
+        self.locations: list[CodeLocation] = []
+        self.scope: list[str] = []
+        self.scope_kinds: list[str] = []
+
+    def _qualified_name(self, name: str) -> str:
+        return ".".join([*self.scope, name])
+
+    def _add(self, node: ast.AST, node_type: str, name: str, docstring: str = "") -> None:
+        qualified_name = self._qualified_name(name)
+        self.locations.append(
+            CodeLocation(
+                node_type=node_type,
+                name=name,
+                line=node.lineno,
+                end_line=getattr(node, "end_lineno", None),
+                file_path=self.file_path,
+                qualified_name=qualified_name,
+                docstring=docstring,
+                identifiers=_node_identifiers(node),
+                column=getattr(node, "col_offset", None),
+                end_column=getattr(node, "end_col_offset", None),
+            )
         )
-        if isinstance(target, ast.Name):
-            return CodeLocation("variable", target.id, node.lineno)
-    return None
+
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        node_type = "method" if self.scope_kinds and self.scope_kinds[-1] == "class" else "function"
+        self._add(node, node_type, node.name, ast.get_docstring(node) or "")
+        self.scope.append(node.name)
+        self.scope_kinds.append("function")
+        self.generic_visit(node)
+        self.scope.pop()
+        self.scope_kinds.pop()
+
+    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+        is_method = bool(self.scope_kinds and self.scope_kinds[-1] == "class")
+        node_type = "async_method" if is_method else "async_function"
+        self._add(node, node_type, node.name, ast.get_docstring(node) or "")
+        self.scope.append(node.name)
+        self.scope_kinds.append("function")
+        self.generic_visit(node)
+        self.scope.pop()
+        self.scope_kinds.pop()
+
+    def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        self._add(node, "class", node.name, ast.get_docstring(node) or "")
+        self.scope.append(node.name)
+        self.scope_kinds.append("class")
+        self.generic_visit(node)
+        self.scope.pop()
+        self.scope_kinds.pop()
+
+    def visit_Import(self, node: ast.Import) -> None:
+        for alias in node.names:
+            name = alias.asname or alias.name
+            self._add(node, "import", name)
+
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        for alias in node.names:
+            name = alias.asname or alias.name
+            qualified_name = ".".join(part for part in (node.module, name) if part)
+            self._add(node, "import", name)
+            self.locations[-1].qualified_name = qualified_name
+
+    def visit_Assign(self, node: ast.Assign) -> None:
+        for target in node.targets:
+            for name in _target_names(target):
+                self._add(node, "variable", name)
+        self.generic_visit(node)
+
+    def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
+        for name in _target_names(node.target):
+            self._add(node, "variable", name)
+        self.generic_visit(node)
 
 
-def extract_code_locations(source: str) -> Tuple[bool, Optional[str], List[CodeLocation]]:
-    """Parse ``source`` and collect every supported code location.
-
-    Returns a 3-tuple ``(parsed, error, locations)``:
-
-    * ``parsed``   -- ``True`` if the source parsed cleanly, else ``False``.
-    * ``error``    -- ``None`` on success; otherwise a human-readable message.
-    * ``locations``-- the list of :class:`CodeLocation` objects found.
-    """
-    tree = _safe_parse(source)
-    if tree is None:
-        return False, "invalid Python syntax", []
-    locations = [
-        location
-        for node in ast.walk(tree)
-        for location in [_code_location_for_node(node)]
-        if location is not None
-    ]
-    return True, None, locations
-
-
-def _safe_parse(source: str) -> Optional[ast.AST]:
-    """Parse ``source`` returning the AST, or ``None`` on a ``SyntaxError``."""
-    try:
-        return ast.parse(source)
-    except (SyntaxError, ValueError, TypeError):
-        return None
-
-
-def _location_match(
-    location: CodeLocation, keywords: Sequence[str]
-) -> Tuple[int, List[str]]:
-    """Count how many ``keywords`` occur within ``location``'s identifier name.
-
-    Returns ``(score, matched_keywords)``.
-    """
-    name_parts = split_identifier(location.name)
-    matched: List[str] = []
-    for keyword in keywords:
-        if keyword in name_parts or keyword in location.name.lower():
-            matched.append(keyword)
-    return len(matched), matched
-def map_requirements_to_code(
+def analyze_python_source(
     source: str,
-    requirements: Iterable[AtomicRequirement],
-) -> Dict:
-    """Map each atomic requirement to matching code locations in ``source``.
+    file_path: str = "<memory>",
+) -> ASTAnalysisResult:
+    """Parse source without executing it and return a structured AST result.
 
-    Returns a result dictionary with the following keys:
-
-    * ``parsed``       -- whether the source parsed successfully.
-    * ``error``        -- parse error message, or ``None``.
-    * ``locations``    -- every code location found in the source (dicts).
-    * ``mappings``     -- :class:`RequirementEvidenceMapping` dicts (one per
-      requirement that matched at least one location).
-    * ``unmapped_requirement_ids`` -- ids of requirements with no convincing
-      code evidence.
-
-    A requirement is considered uncovered when none of its significant keywords
-    appear in any collected code identifier.
+    Functions, methods, nested functions, classes, imports and assignments
+    include start/end lines and searchable identifier/docstring context. Invalid
+    source returns ``parsed=False`` and a readable error with no locations.
     """
-    requirements = list(requirements)
-    parsed, error, locations = extract_code_locations(source)
-    result: Dict = {
-        "parsed": parsed,
-        "error": error,
-        "locations": [loc.to_dict() for loc in locations],
-        "mappings": [],
-        "unmapped_requirement_ids": [],
-    }
+    if not isinstance(source, str):
+        return ASTAnalysisResult(
+            file_path=file_path,
+            parsed=False,
+            error="source must be a string.",
+        )
+    try:
+        tree = ast.parse(source, filename=file_path)
+    except (SyntaxError, ValueError, TypeError, RecursionError) as exc:
+        if isinstance(exc, SyntaxError):
+            location = f"line {exc.lineno or '?'}"
+            if exc.offset is not None:
+                location += f", column {exc.offset}"
+            message = f"SyntaxError at {location}: {exc.msg}"
+        else:
+            message = f"{type(exc).__name__}: {exc}"
+        return ASTAnalysisResult(file_path=file_path, parsed=False, error=message)
 
-    requirement_ids = [req.id for req in requirements]
-    if not parsed:
-        result["unmapped_requirement_ids"] = requirement_ids
+    visitor = _LocationVisitor(file_path)
+    visitor.visit(tree)
+    return ASTAnalysisResult(
+        file_path=file_path,
+        parsed=True,
+        locations=visitor.locations,
+    )
+
+
+def extract_code_locations(source: str) -> tuple[bool, Optional[str], list[CodeLocation]]:
+    """Compatibility wrapper returning parse status and structured locations."""
+    analysis = analyze_python_source(source)
+    return analysis.parsed, analysis.error, analysis.locations
+
+
+def _requirement_values(
+    requirement: Requirement | AtomicRequirement | Mapping[str, Any],
+) -> tuple[str, str, list[str]]:
+    """Normalize supported requirement records to ID, text and keywords."""
+    if isinstance(requirement, Mapping):
+        requirement_id = str(
+            requirement.get("requirement_id", requirement.get("id", ""))
+        )
+        text = str(
+            requirement.get(
+                "atomic_text",
+                requirement.get("text", requirement.get("description", "")),
+            )
+        )
+        keywords = requirement.get("keywords")
+    else:
+        requirement_id = requirement.id
+        text = requirement.text
+        keywords = getattr(requirement, "keywords", None)
+    normalized_keywords = [
+        str(keyword).lower() for keyword in keywords if str(keyword).strip()
+    ] if isinstance(keywords, list) else []
+    if not normalized_keywords:
+        normalized_keywords = extract_keywords(text)
+    return requirement_id, text, normalized_keywords
+
+
+def _location_terms(location: CodeLocation) -> set[str]:
+    """Build searchable tokens from identifiers, qualified names and docstrings."""
+    terms = set(extract_keywords(location.docstring))
+    terms.update(split_identifier(location.name))
+    terms.update(split_identifier(location.qualified_name))
+    for identifier in location.identifiers:
+        terms.update(split_identifier(identifier))
+        terms.update(extract_keywords(identifier))
+    return terms
+
+
+def map_requirements_to_code_result(
+    source: str,
+    requirements: Iterable[Requirement | AtomicRequirement | Mapping[str, Any]]
+    | RequirementExtractionResult,
+    file_path: str = "<memory>",
+) -> RequirementCodeMappingResult:
+    """Return typed candidate locations for each requirement.
+
+    Any keyword match is labelled a candidate. No location is described as a
+    verified implementation. A requirement with no matching keywords is listed
+    as unmapped for follow-up.
+    """
+    requirement_list = list(requirements)
+    analysis = analyze_python_source(source, file_path=file_path)
+    result = RequirementCodeMappingResult(
+        parsed=analysis.parsed,
+        error=analysis.error,
+        file_path=file_path,
+        locations=analysis.locations,
+    )
+    normalized = [_requirement_values(item) for item in requirement_list]
+    if not analysis.parsed:
+        result.unmapped_requirement_ids = [item[0] for item in normalized]
         return result
 
-    for requirement in requirements:
-        keywords = extract_keywords(requirement.text)
-        matched_locations: List[Tuple[CodeLocation, List[str]]] = []
-        seen: Set = set()
-        for location in locations:
-            score, matched = _location_match(location, keywords)
-            if score > 0:
-                key = (location.name, location.line)
-                if key not in seen:
-                    seen.add(key)
-                    matched_locations.append((location, matched))
-
-        if not matched_locations:
-            result["unmapped_requirement_ids"].append(requirement.id)
+    for requirement_id, _, raw_keywords in normalized:
+        keywords = sorted(set(raw_keywords))
+        if not keywords:
+            result.unmapped_requirement_ids.append(requirement_id)
+            continue
+        candidate_locations: list[CodeLocation] = []
+        matched_terms: set[str] = set()
+        score = 0
+        for location in analysis.locations:
+            location_matches = set(keywords) & _location_terms(location)
+            if location_matches:
+                candidate_locations.append(location)
+                matched_terms.update(location_matches)
+                score += len(location_matches)
+        if not candidate_locations:
+            result.unmapped_requirement_ids.append(requirement_id)
             continue
 
-        mapping = RequirementEvidenceMapping(
-            requirement_id=requirement.id,
-            locations=[loc for loc, _ in matched_locations],
-            matched_keywords=sorted(
-                {kw for _, matched in matched_locations for kw in matched}
-            ),
-            score=len(matched_locations),
-            has_evidence=True,
+        confidence = min(1.0, len(matched_terms) / len(keywords))
+        result.mappings.append(
+            RequirementEvidenceMapping(
+                requirement_id=requirement_id,
+                locations=candidate_locations,
+                matched_keywords=sorted(matched_terms),
+                score=score,
+                confidence=confidence,
+                mapping_type="candidate",
+                has_evidence=True,
+            )
         )
-        result["mappings"].append(mapping.to_dict())
-
     return result
+
+
+def map_requirements_to_code(
+    source: str,
+    requirements: Iterable[Requirement | AtomicRequirement | Mapping[str, Any]]
+    | RequirementExtractionResult,
+) -> dict[str, Any]:
+    """Compatibility wrapper returning a JSON-ready mapping dictionary.
+
+    Candidate mappings are navigation hints only; they are not proof that the
+    code correctly implements a requirement.
+    """
+    return map_requirements_to_code_result(source, requirements).model_dump()

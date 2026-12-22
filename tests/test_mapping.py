@@ -3,12 +3,24 @@
 import json
 
 from backend.mapping.ast_mapper import (
+    analyze_python_source,
     extract_code_locations,
     map_requirements_to_code,
+    map_requirements_to_code_result,
     split_identifier,
 )
-from backend.mapping.test_mapper import load_test_cases, map_tests_to_requirements
+from backend.mapping.test_mapper import (
+    load_test_cases,
+    map_tests_to_requirements,
+    map_tests_to_requirements_result,
+)
 from backend.requirements.extractor import extract_requirements
+from backend.requirements.models import (
+    ASTAnalysisResult,
+    Requirement,
+    RequirementCodeMappingResult,
+    TestRequirementMappingResult,
+)
 
 SAMPLE_SOURCE = '''
 import math
@@ -50,6 +62,20 @@ class TestAstMapperLocations:
         assert any(loc.node_type == "import" for loc in locations)
         assert any(loc.node_type == "variable" for loc in locations)
 
+    def test_structured_analysis_retains_file_and_line_ranges(self):
+        result = analyze_python_source(
+            'def calculate_total(items):\n    """Calculate item totals."""\n    return sum(items)\n',
+            file_path="src/pricing.py",
+        )
+
+        assert isinstance(result, ASTAnalysisResult)
+        function = next(loc for loc in result.locations if loc.name == "calculate_total")
+        assert function.file_path == "src/pricing.py"
+        assert function.line == 1
+        assert function.end_line == 3
+        assert function.docstring == "Calculate item totals."
+        assert "items" in function.identifiers
+
     def test_empty_source_parses(self):
         parsed, error, locations = extract_code_locations("")
         assert parsed is True
@@ -60,6 +86,21 @@ class TestAstMapperLocations:
         assert parsed is False
         assert error is not None
         assert locations == []
+
+    def test_nested_functions_and_methods_are_found(self):
+        result = analyze_python_source(
+            "class Cart:\n"
+            "    def checkout(self):\n"
+            "        def validate_input(value):\n"
+            "            return bool(value)\n"
+            "        return validate_input(self)\n"
+        )
+        names = {location.qualified_name for location in result.locations}
+
+        assert "Cart" in names
+        assert "Cart.checkout" in names
+        assert "Cart.checkout.validate_input" in names
+        assert next(loc for loc in result.locations if loc.name == "checkout").node_type == "method"
 
 
 class TestAstMapperMapping:
@@ -76,6 +117,39 @@ class TestAstMapperMapping:
         assert mapping["score"] >= 2
         assert mapping["locations"]
         assert reqs[0].id not in result["unmapped_requirement_ids"]
+        assert result["mappings"][0]["mapping_type"] == "candidate"
+        assert 0 <= result["mappings"][0]["confidence"] <= 1
+
+    def test_typed_mapping_uses_docstrings_and_requirement_keywords(self):
+        requirements = extract_requirements("Validate a password before storage.")
+        source = (
+            'def prepare_account(value):\n'
+            '    """Validate the password and store its secure hash."""\n'
+            '    return value\n'
+        )
+
+        result = map_requirements_to_code_result(source, requirements)
+
+        assert isinstance(result, RequirementCodeMappingResult)
+        assert result.mappings
+        assert result.mappings[0].mapping_type == "candidate"
+        assert "prepare_account" == result.mappings[0].locations[0].name
+        assert "password" in result.mappings[0].matched_keywords
+        assert requirements[0].requirement_id not in result.unmapped_requirement_ids
+
+    def test_manually_created_requirement_uses_text_keyword_fallback(self):
+        requirement = Requirement(
+            requirement_id="REQ-900",
+            original_text="Calculate total price.",
+            atomic_text="Calculate total price.",
+        )
+
+        result = map_requirements_to_code_result(
+            "def calculate_total_price(items):\n    return sum(items)\n",
+            [requirement],
+        )
+
+        assert result.mappings[0].requirement_id == "REQ-900"
 
     def test_unmapped_requirement_reported(self):
         reqs = extract_requirements(
@@ -143,6 +217,29 @@ class TestTestMapperLoading:
         assert len(cases) == 1
         assert cases[0].requirement_ids == []
         assert cases[0].requirement_ids_declared is False
+
+    def test_load_person1_json_fields_and_preserve_payload(self):
+        cases = load_test_cases(
+            json.dumps(
+                {
+                    "test_cases": [
+                        {
+                            "test_id": "TEST-001",
+                            "requirement_ids": ["REQ-001"],
+                            "description": "Check user input validation",
+                            "input": {"value": "x"},
+                            "expected_output": {"valid": True},
+                        }
+                    ]
+                }
+            )
+        )
+
+        assert cases[0].id == "TEST-001"
+        assert cases[0].name == "Check user input validation"
+        assert cases[0].requirement_ids_declared is True
+        assert cases[0].payload["input"] == {"value": "x"}
+        assert cases[0].payload["expected_output"] == {"valid": True}
 
     def test_load_accepts_single_requirement_id(self):
         payload = '[{"id":"T1","name":"x","requirement_id":"REQ-003"}]'
@@ -222,6 +319,36 @@ class TestTestMapperCoverage:
         payload = json.dumps([{"id": "T1", "name": "Calculate the total price"}])
         report = map_tests_to_requirements(load_test_cases(payload), requirements)
         assert report["covered_requirement_ids"] == ["REQ-001"]
+        assert report["candidate_only_requirement_ids"] == ["REQ-001"]
+        assert report["coverage"][0]["mapping_status"] == "candidate_only"
+
+    def test_typed_report_distinguishes_explicit_from_inferred_candidates(self):
+        requirements = extract_requirements("Validate the user input. Hash the password.")
+        cases = load_test_cases(
+            json.dumps(
+                [
+                    {
+                        "test_id": "TEST-001",
+                        "requirement_ids": ["REQ-001"],
+                        "description": "Check input handling",
+                    },
+                    {
+                        "test_id": "TEST-002",
+                        "description": "Hash the password value",
+                    },
+                ]
+            )
+        )
+
+        result = map_tests_to_requirements_result(cases, requirements)
+
+        assert isinstance(result, TestRequirementMappingResult)
+        assert result.mappings[0].mapping_type == "explicit"
+        assert result.mappings[1].mapping_type == "inferred"
+        assert result.explicitly_referenced_requirement_ids == ["REQ-001"]
+        assert result.candidate_only_requirement_ids == ["REQ-002"]
+        assert result.coverage[0].mapping_status == "explicit_reference"
+        assert result.coverage[1].mapping_status == "candidate_only"
 
     def test_invalid_explicit_mapping_does_not_fall_back_to_free_form(self):
         requirements = extract_requirements(

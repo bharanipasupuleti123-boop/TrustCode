@@ -1,12 +1,21 @@
 """Unit tests for the requirement extractor."""
 
+import pytest
+from pydantic import ValidationError
+
 from backend.requirements.extractor import (
     extract_keywords,
     extract_requirements,
     is_ambiguous,
     split_sentences,
 )
-from backend.requirements.models import AtomicRequirement, REQUIREMENT_ID_PREFIX
+from backend.requirements.models import (
+    AtomicRequirement,
+    REQUIREMENT_ID_PREFIX,
+    Requirement,
+    RequirementExtractionResult,
+    RequirementPriority,
+)
 
 
 class TestSplitSentences:
@@ -42,8 +51,27 @@ class TestSplitSentences:
 
 class TestExtractRequirements:
     def test_empty_input(self):
-        assert extract_requirements("") == []
-        assert extract_requirements("   ") == []
+        assert extract_requirements("").requirements == []
+        assert extract_requirements("   ").requirements == []
+        assert extract_requirements("").total_requirements == 0
+
+    def test_compound_action_is_split_and_original_input_is_preserved(self):
+        original = (
+            "The application must validate user input and hash passwords "
+            "before storing them."
+        )
+        result = extract_requirements(original)
+
+        assert [requirement.atomic_text for requirement in result] == [
+            "The application must validate user input.",
+            "The application must hash passwords before storing them.",
+        ]
+        assert [requirement.requirement_id for requirement in result] == [
+            "REQ-001",
+            "REQ-002",
+        ]
+        assert all(requirement.original_text == original for requirement in result)
+        assert result.total_requirements == 2
 
     def test_single_requirement(self):
         reqs = extract_requirements("The system shall compute the total.")
@@ -69,6 +97,21 @@ class TestExtractRequirements:
     def test_marks_ambiguous_requirement(self):
         reqs = extract_requirements("Make it faster and so on.")
         assert reqs[0].ambiguous is True
+        assert reqs[0].ambiguity_reason
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "The system must be fast.",
+            "The system must be secure.",
+            "Use appropriate defaults.",
+            "The interface should be user-friendly.",
+        ],
+    )
+    def test_marks_requested_vague_terms(self, text):
+        result = extract_requirements(text)
+        assert result[0].is_ambiguous is True
+        assert result[0].ambiguity_reason
 
     def test_does_not_flag_clear_requirement(self):
         reqs = extract_requirements("Validate the email address format.")
@@ -78,6 +121,12 @@ class TestExtractRequirements:
         reqs = extract_requirements("Login. ")
         texts = [r.text for r in reqs]
         assert texts == ["Login."]
+
+    def test_invalid_input_returns_result_error(self):
+        result = extract_requirements(None)  # type: ignore[arg-type]
+
+        assert result.requirements == []
+        assert result.error == "requirements input must be a string."
 
 
 class TestAmbiguity:
@@ -122,3 +171,132 @@ class TestModelSerialization:
         }
         restored = AtomicRequirement.from_dict(data)
         assert restored == req
+
+
+class TestRequirementDataModels:
+    def test_valid_requirement_creation(self):
+        requirement = Requirement(
+            requirement_id="REQ-001",
+            original_text="The application must validate user input and hash passwords.",
+            atomic_text="The application must validate user input.",
+            priority=RequirementPriority.HIGH,
+            keywords=["validate", "input"],
+        )
+
+        assert requirement.requirement_id == "REQ-001"
+        assert requirement.atomic_text == "The application must validate user input."
+        assert requirement.priority is RequirementPriority.HIGH
+
+    def test_default_priority_is_medium(self):
+        requirement = Requirement(
+            requirement_id="REQ-001",
+            original_text="Validate the submitted email address.",
+            atomic_text="Validate the submitted email address.",
+        )
+
+        assert requirement.priority is RequirementPriority.MEDIUM
+        assert requirement.is_ambiguous is False
+        assert requirement.ambiguity_reason is None
+        assert requirement.keywords == []
+
+    def test_ambiguity_fields(self):
+        requirement = Requirement(
+            requirement_id="REQ-001",
+            original_text="The app should respond quickly.",
+            atomic_text="The app should respond quickly.",
+            is_ambiguous=True,
+            ambiguity_reason="The expected response time is not specified.",
+        )
+
+        assert requirement.is_ambiguous is True
+        assert requirement.ambiguity_reason == "The expected response time is not specified."
+
+    def test_extraction_result_preserves_input_and_calculates_counts(self):
+        original_input = (
+            "The application must validate user input and hash passwords "
+            "before storing them."
+        )
+        result = RequirementExtractionResult(
+            original_input=original_input,
+            requirements=[
+                Requirement(
+                    requirement_id="REQ-001",
+                    original_text=original_input,
+                    atomic_text="The application must validate user input.",
+                ),
+                Requirement(
+                    requirement_id="REQ-002",
+                    original_text=original_input,
+                    atomic_text="The application must hash passwords before storing them.",
+                    is_ambiguous=True,
+                    ambiguity_reason="The hashing method is unspecified.",
+                ),
+            ],
+        )
+
+        assert result.original_input == original_input
+        assert [item.original_text for item in result.requirements] == [
+            original_input,
+            original_input,
+        ]
+        assert result.total_requirements == 2
+        assert result.ambiguous_count == 1
+        assert result.calculate_counts() == (2, 1)
+
+    def test_supplied_summary_counts_are_recalculated(self):
+        result = RequirementExtractionResult(
+            original_input="Validate input.",
+            requirements=[
+                Requirement(
+                    requirement_id="REQ-001",
+                    original_text="Validate input.",
+                    atomic_text="Validate input.",
+                )
+            ],
+            total_requirements=99,
+            ambiguous_count=99,
+        )
+
+        assert result.total_requirements == 1
+        assert result.ambiguous_count == 0
+
+    def test_invalid_requirement_data_is_rejected(self):
+        with pytest.raises(ValidationError):
+            Requirement(
+                requirement_id="REQ-001",
+                original_text="Validate the input.",
+            )
+
+        with pytest.raises(ValidationError):
+            Requirement(
+                requirement_id="REQ-001",
+                original_text="Validate the input.",
+                atomic_text="   ",
+                priority="URGENT",
+            )
+
+        with pytest.raises(ValidationError):
+            Requirement(
+                requirement_id="REQ-002",
+                original_text="Validate the input.",
+                atomic_text="Validate the input.",
+                is_ambiguous="yes",
+            )
+
+    def test_duplicate_requirement_ids_are_rejected(self):
+        first = Requirement(
+            requirement_id="REQ-001",
+            original_text="Validate input.",
+            atomic_text="Validate input.",
+        )
+        duplicate = Requirement(
+            requirement_id="REQ-001",
+            original_text="Hash passwords.",
+            atomic_text="Hash passwords.",
+        )
+
+        with pytest.raises(ValidationError, match="must be unique"):
+            RequirementExtractionResult(
+                original_input="Validate input. Hash passwords.",
+                requirements=[first, duplicate],
+            )
