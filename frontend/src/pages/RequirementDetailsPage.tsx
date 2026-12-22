@@ -41,6 +41,9 @@ export function RequirementDetailsPage({
   const requirement = result.requirement_assessments.find(
     (item) => item.requirement_id === requirementId,
   );
+  const extracted = result.extraction.requirements.find(
+    (item) => item.requirement_id === requirementId,
+  );
   if (!requirement) {
     return (
       <div className="page-stack">
@@ -78,6 +81,25 @@ export function RequirementDetailsPage({
         description={requirement.description ?? "No requirement description was supplied."}
         action={<StatusBadge status={requirement.status} />}
       />
+
+      {extracted && (
+        <Panel title="Requirement wording" description="The extracted atomic requirement and its original natural-language input are preserved by the backend.">
+          <div className="detail-gaps">
+            <strong>Atomic wording · {extracted.priority} priority</strong>
+            <p>{extracted.atomic_text}</p>
+          </div>
+          <div className="detail-gaps">
+            <strong>Original input</strong>
+            <p>{extracted.original_text}</p>
+          </div>
+          {extracted.is_ambiguous && (
+            <div className="warning-banner" role="note">
+              <CircleHelp size={16} />
+              <div><strong>Review ambiguity</strong><p>{extracted.ambiguity_reason ?? "Clarify acceptance criteria for this requirement."}</p></div>
+            </div>
+          )}
+        </Panel>
+      )}
 
       <section className="requirement-hero">
         <div className="requirement-hero-icon"><FileWarning size={21} /></div>
@@ -220,6 +242,19 @@ function DetailTest({ test }: { test: TestResult }) {
       <div className="test-result-icon"><StatusIcon size={16} /></div>
       <div className="test-result-copy"><strong>{test.test_id ?? "Unnamed test"}</strong><span>{test.function ?? "Function unavailable"}{test.sub_requirement_id ? ` · scope ${test.sub_requirement_id}` : ""} · {test.execution_duration_seconds.toFixed(3)}s</span>{test.error_message && <small>{test.error_message}</small>}</div>
       <StatusBadge status={test.status} small />
+      <details className="test-output-details">
+        <summary>Expected and actual output</summary>
+        <pre>Expected: {formatValue(test.expected_output)}{"\n"}Actual: {formatValue(test.actual_output)}</pre>
+      </details>
     </div>
   );
+}
+
+function formatValue(value: unknown): string {
+  if (typeof value === "string") return value;
+  try {
+    return JSON.stringify(value) ?? String(value);
+  } catch {
+    return "Unavailable";
+  }
 }

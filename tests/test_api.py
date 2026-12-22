@@ -72,6 +72,339 @@ def test_health_endpoint_and_openapi_are_available() -> None:
     assert "/sandbox-check" not in openapi.json()["paths"]
     assert "/api/analyze" in openapi.json()["paths"]
     assert "/api/verify" in openapi.json()["paths"]
+    assert "/api/v1/health" in openapi.json()["paths"]
+    assert "/api/v1/requirements/extract" in openapi.json()["paths"]
+    assert "/api/v1/analyze" in openapi.json()["paths"]
+    assert "/api/v1/verify" in openapi.json()["paths"]
+
+
+def test_request_size_setting_is_configurable_and_validated(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("TRUSTCODE_MAX_REQUEST_BYTES", "5000000")
+    assert api_module._bounded_integer_setting(
+        "TRUSTCODE_MAX_REQUEST_BYTES",
+        2_500_000,
+        25_000_000,
+    ) == 5_000_000
+
+    monkeypatch.setenv("TRUSTCODE_MAX_REQUEST_BYTES", "0")
+    with pytest.raises(RuntimeError, match="must be between 1 and 25000000"):
+        api_module._bounded_integer_setting(
+            "TRUSTCODE_MAX_REQUEST_BYTES",
+            2_500_000,
+            25_000_000,
+        )
+
+
+def test_cors_configuration_requires_exact_origins() -> None:
+    assert api_module._parse_cors_origins(
+        "https://frontend.example, http://localhost:5173"
+    ) == ["https://frontend.example", "http://localhost:5173"]
+
+    with pytest.raises(RuntimeError, match="wildcard CORS is disabled"):
+        api_module._parse_cors_origins("https://frontend.example, *")
+
+
+def test_versioned_health_reports_modules_and_netlify_cors() -> None:
+    client = _client()
+    health = client.get("/api/v1/health")
+    preflight = client.options(
+        "/api/v1/verify",
+        headers={
+            "Origin": "https://trustcode.netlify.app",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+
+    assert health.status_code == 200
+    assert health.json()["application_name"] == "TrustCode"
+    assert health.json()["backend_status"] == "healthy"
+    assert "evidence_fusion" in health.json()["available_modules"]
+    assert "test_requirement_mapping" in health.json()["available_modules"]
+    assert preflight.status_code == 200
+    assert preflight.headers["access-control-allow-origin"] == (
+        "https://trustcode.netlify.app"
+    )
+
+
+def test_requirement_extraction_endpoint_returns_atomic_requirements() -> None:
+    response = _client().post(
+        "/api/v1/requirements/extract",
+        json={
+            "original_requirements": (
+                "The application must validate user input and hash passwords "
+                "before storing them."
+            ),
+        },
+    )
+
+    assert response.status_code == 200
+    result = response.json()
+    assert result["total_requirements"] == len(result["requirements"])
+    assert result["total_requirements"] == 2
+    assert all(item["requirement_id"].startswith("REQ-") for item in result["requirements"])
+    assert all(
+        item["original_text"] == result["original_input"]
+        for item in result["requirements"]
+    )
+    assert "is_ambiguous" in result["requirements"][0]
+
+
+def test_code_analysis_returns_ast_candidates_and_handles_syntax_errors() -> None:
+    client = _client()
+    analyzed = client.post(
+        "/api/v1/analyze",
+        json={
+            "requirements": "Sort values in descending order.",
+            "source_code": (
+                "def sort_values(values):\n"
+                "    return sorted(values, reverse=True)\n"
+            ),
+        },
+    )
+    invalid_source = client.post(
+        "/api/v1/analyze",
+        json={
+            "requirements": "Sort values in descending order.",
+            "source_code": "def broken(:",
+        },
+    )
+
+    assert analyzed.status_code == 200
+    result = analyzed.json()
+    assert result["ast_analysis"]["parsed"] is True
+    assert result["requirement_mappings"]["mappings"]
+    assert result["requirement_mappings"]["mappings"][0]["mapping_type"] == "candidate"
+    assert result["requirements_without_code_mappings"] == []
+    assert invalid_source.status_code == 200
+    assert invalid_source.json()["ast_analysis"]["parsed"] is False
+    assert invalid_source.json()["requirements_without_code_mappings"]
+
+
+def test_versioned_verify_includes_pipeline_coverage_and_report(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(api_module, "_REPORT_ROOT", tmp_path)
+
+    def fake_run_tests(
+        source_file: Path,
+        test_cases: list[dict[str, object]],
+        *,
+        timeout: float,
+        run_id: str,
+    ) -> list[dict[str, object]]:
+        del timeout
+        return [
+            {
+                **case,
+                "status": "PASSED",
+                "expected_output": case["expected"],
+                "actual_output": case["expected"],
+                "source_file": str(source_file),
+                "line_start": 1,
+                "line_end": 2,
+                "run_id": run_id,
+            }
+            for case in test_cases
+        ]
+
+    monkeypatch.setattr(pipeline_module.test_runner, "run_tests", fake_run_tests)
+    monkeypatch.setattr(
+        pipeline_module.security_analyzer,
+        "analyze_source",
+        lambda source_file, **kwargs: {
+            "status": "COMPLETED",
+            "finding_status": "NO_FINDINGS",
+            "source_tool": "Bandit",
+            "source_tool_version": "test",
+            "file": str(source_file),
+            "findings": [],
+            "error_message": None,
+            "warnings": [],
+        },
+    )
+
+    body = _request_body()
+    body["original_requirements"] = body.pop("requirements")
+    body.pop("project_name")
+    response = _client().post("/api/v1/verify", json=body)
+
+    assert response.status_code == 200
+    result = response.json()
+    assert result["project_name"] == "TrustCode"
+    assert result["extraction"]["total_requirements"] == 1
+    assert result["ast_analysis"]["parsed"] is True
+    assert result["test_mappings"]["explicitly_referenced_requirement_ids"] == [
+        "REQ-001",
+    ]
+    assert result["test_coverage"][0]["mapping_status"] == "explicit_reference"
+    assert result["requirement_assessments"][0]["status"] == "SATISFIED"
+    assert result["report"]["requirements"][0]["status"] == "SATISFIED"
+    assert result["report"]["test_mappings"]["total_test_cases"] == 1
+
+
+def test_versioned_verify_keeps_unavailable_and_conflicting_results_unknown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    body = _request_body()
+    monkeypatch.setattr(
+        pipeline_module.security_analyzer,
+        "analyze_source",
+        lambda source_file, **kwargs: {
+            "status": "COMPLETED",
+            "finding_status": "NO_FINDINGS",
+            "findings": [],
+        },
+    )
+
+    def unavailable_worker(
+        source_file: Path,
+        test_cases: list[dict[str, object]],
+        *,
+        timeout: float,
+        run_id: str,
+    ) -> list[dict[str, object]]:
+        del source_file, timeout
+        return [
+            {
+                **case,
+                "status": "NOT_RUN",
+                "error_message": "Safe execution is unavailable.",
+                "run_id": run_id,
+            }
+            for case in test_cases
+        ]
+
+    monkeypatch.setattr(
+        pipeline_module.test_runner,
+        "run_tests",
+        unavailable_worker,
+    )
+    response = _client().post("/api/v1/verify", json=body)
+    assert response.status_code == 200
+    assert response.json()["requirement_assessments"][0]["status"] == "UNKNOWN"
+    assert response.json()["raw_analyzer_results"]["functional"][0]["status"] == "NOT_RUN"
+
+    def conflicting_worker(
+        source_file: Path,
+        test_cases: list[dict[str, object]],
+        *,
+        timeout: float,
+        run_id: str,
+    ) -> list[dict[str, object]]:
+        del source_file, timeout, run_id
+        case = test_cases[0]
+        return [
+            {
+                **case,
+                "status": "PASSED",
+                "expected_output": case["expected"],
+                "actual_output": case["expected"],
+            },
+            {
+                **case,
+                "test_id": "TEST-SORT-FAIL",
+                "status": "FAILED",
+                "expected_behavior_valid": True,
+                "expected_output": case["expected"],
+                "actual_output": "different",
+            },
+        ]
+
+    monkeypatch.setattr(
+        pipeline_module.test_runner,
+        "run_tests",
+        conflicting_worker,
+    )
+    conflict_response = _client().post("/api/v1/verify", json=body)
+
+    assert conflict_response.status_code == 200
+    assessment = conflict_response.json()["requirement_assessments"][0]
+    assert assessment["status"] == "UNKNOWN"
+    assert assessment["supporting_evidence_ids"]
+    assert assessment["contradicting_evidence_ids"]
+
+
+def test_versioned_verify_without_test_cases_returns_unknown_coverage(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(api_module, "_REPORT_ROOT", tmp_path)
+    monkeypatch.setattr(
+        pipeline_module.test_runner,
+        "run_tests",
+        lambda source_file, test_cases, **kwargs: [],
+    )
+    monkeypatch.setattr(
+        pipeline_module.security_analyzer,
+        "analyze_source",
+        lambda source_file, **kwargs: {
+            "status": "COMPLETED",
+            "finding_status": "NO_FINDINGS",
+            "findings": [],
+        },
+    )
+    body = _request_body()
+    body.pop("test_cases")
+
+    response = _client().post("/api/v1/verify", json=body)
+
+    assert response.status_code == 200
+    result = response.json()
+    assert result["test_mappings"]["total_test_cases"] == 0
+    assert result["test_coverage"][0]["mapping_status"] == "uncovered"
+    assert result["requirement_assessments"][0]["status"] == "UNKNOWN"
+
+
+def test_versioned_verify_validates_payload_and_hides_report_failures(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = _client(raise_server_exceptions=False)
+    missing_requirements = client.post(
+        "/api/v1/verify",
+        json={"source_code": "def safe(): return True", "test_cases": []},
+    )
+    invalid_tests = _request_body()
+    invalid_tests["test_cases"] = [{"test_id": "missing-function"}]
+    invalid_test_response = client.post("/api/v1/verify", json=invalid_tests)
+    invalid_source = _request_body()
+    invalid_source["source_code"] = "def broken(:"
+    invalid_source_response = client.post("/api/v1/verify", json=invalid_source)
+    blank_source = _request_body()
+    blank_source["source_code"] = " \t\n "
+    blank_source_response = client.post("/api/v1/verify", json=blank_source)
+
+    monkeypatch.setattr(
+        pipeline_module.test_runner,
+        "run_tests",
+        lambda source_file, test_cases, **kwargs: [],
+    )
+    monkeypatch.setattr(
+        pipeline_module.security_analyzer,
+        "analyze_source",
+        lambda source_file, **kwargs: {
+            "status": "COMPLETED",
+            "finding_status": "NO_FINDINGS",
+            "findings": [],
+        },
+    )
+    monkeypatch.setattr(
+        pipeline_module,
+        "generate_json_report",
+        Mock(side_effect=RuntimeError("private report error")),
+    )
+    report_failure = client.post("/api/v1/verify", json=_request_body())
+
+    assert missing_requirements.status_code == 422
+    assert invalid_test_response.status_code == 422
+    assert invalid_source_response.status_code == 422
+    assert blank_source_response.status_code == 422
+    assert report_failure.status_code == 500
+    assert "private report error" not in report_failure.text
+    assert "Traceback" not in report_failure.text
 
 
 def test_health_reports_execution_disabled_without_opt_in(
@@ -182,6 +515,25 @@ def test_configured_bearer_token_protects_public_api_access(
     )
     assert authorized.status_code == 200
     assert run_verification.call_count == 1
+
+
+def test_malformed_host_cannot_bypass_api_authentication(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        api_module,
+        "_API_TOKEN",
+        b"test-api-token-that-is-long-enough-123456",
+    )
+
+    response = _client().post(
+        "/api/v1/requirements/extract",
+        json={"requirements": "The application must validate input."},
+        headers={"Host": "attacker.example/"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "authentication_required"
 
 
 def test_verification_rate_limit_returns_retry_after_and_cors(
@@ -656,9 +1008,11 @@ def test_cors_allows_frontend_development_origins(origin: str) -> None:
 
 def test_unexpected_error_does_not_expose_exception_details(
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     fail_verification = Mock(side_effect=RuntimeError("private-path-or-secret"))
     monkeypatch.setattr(api_module, "_run_verification", fail_verification)
+    caplog.set_level("ERROR", logger=api_module.__name__)
 
     response = _client(raise_server_exceptions=False).post(
         "/api/verify",
@@ -669,3 +1023,14 @@ def test_unexpected_error_does_not_expose_exception_details(
     assert response.json()["error"]["code"] == "internal_error"
     assert "private-path-or-secret" not in response.text
     assert "Traceback" not in response.text
+    assert "private-path-or-secret" not in caplog.text
+    log_payloads = [
+        json.loads(record.getMessage())
+        for record in caplog.records
+        if record.name == api_module.__name__
+    ]
+    assert {
+        "event": "api.unhandled_exception",
+        "method": "POST",
+        "exception_type": "RuntimeError",
+    } in log_payloads

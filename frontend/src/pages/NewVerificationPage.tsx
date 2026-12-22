@@ -17,7 +17,8 @@ import {
   X,
 } from "lucide-react";
 import { ErrorBanner, PageHeading } from "../components";
-import type { VerifyPayload } from "../api";
+import { api, type VerifyPayload } from "../api";
+import type { RequirementExtraction } from "../types";
 import demoScenario from "../demoScenario";
 
 const SOURCE_MAX = 1_000_000;
@@ -132,6 +133,9 @@ export function NewVerificationPage({
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [extractionPreview, setExtractionPreview] = useState<RequirementExtraction | null>(null);
+  const [extractionError, setExtractionError] = useState<string | null>(null);
+  const [extracting, setExtracting] = useState(false);
   const [sourceFilename, setSourceFilename] = useState("");
   const [testFilename, setTestFilename] = useState("");
   const [testCaseCount, setTestCaseCount] = useState(
@@ -231,6 +235,25 @@ export function NewVerificationPage({
     setErrors((current) => ({ ...current, sourceCode: undefined }));
   }
 
+  async function previewExtraction() {
+    if (!requirements.trim() || extracting || isRunning) return;
+    setExtracting(true);
+    setExtractionError(null);
+    setExtractionPreview(null);
+    try {
+      const result = await api.extractRequirements(requirements);
+      setExtractionPreview(result);
+    } catch (error: unknown) {
+      setExtractionError(
+        error instanceof Error
+          ? error.message
+          : "Requirement extraction could not be completed.",
+      );
+    } finally {
+      setExtracting(false);
+    }
+  }
+
   function loadDemoScenario() {
     setProjectName(demoScenario.project_name);
     setRequirements(demoScenario.requirements);
@@ -246,6 +269,8 @@ export function NewVerificationPage({
     setSecurityTimeout(demoScenario.configuration.security_timeout);
     setErrors({});
     setFormError(null);
+    setExtractionPreview(null);
+    setExtractionError(null);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -253,7 +278,14 @@ export function NewVerificationPage({
     setFormError(null);
     let testCases: unknown;
     try {
-      testCases = JSON.parse(testCasesJson);
+      const parsed: unknown = JSON.parse(testCasesJson);
+      testCases = Array.isArray(parsed)
+        ? parsed
+        : isRecord(parsed) && Array.isArray(parsed.test_cases)
+          ? parsed.test_cases
+          : isRecord(parsed) && Array.isArray(parsed.tests)
+            ? parsed.tests
+            : parsed;
     } catch {
       setErrors((current) => ({ ...current, testCases: "Enter valid JSON." }));
       return;
@@ -452,6 +484,8 @@ export function NewVerificationPage({
               maxLength={REQUIREMENTS_MAX}
               onChange={(event) => {
                 setRequirements(event.target.value);
+                setExtractionPreview(null);
+                setExtractionError(null);
                 setErrors((current) => ({ ...current, requirements: undefined }));
               }}
               aria-invalid={Boolean(errors.requirements)}
@@ -465,6 +499,42 @@ export function NewVerificationPage({
               )}
               <span className="char-count">{requirements.length.toLocaleString()} / {REQUIREMENTS_MAX.toLocaleString()}</span>
             </div>
+            <div className="extraction-preview-actions">
+              <button
+                className="button button-secondary button-sm"
+                type="button"
+                onClick={() => void previewExtraction()}
+                disabled={!requirements.trim() || extracting || isRunning || !backendAvailable}
+              >
+                {extracting ? <LoaderCircle size={15} className="spin" /> : <Braces size={15} />}
+                {extracting ? "Extracting…" : "Preview extracted requirements"}
+              </button>
+              {extractionPreview && (
+                <span className="field-hint" aria-live="polite">
+                  {extractionPreview.total_requirements} atomic requirement{extractionPreview.total_requirements === 1 ? "" : "s"}
+                  {" · "}{extractionPreview.ambiguous_count} flagged for review
+                </span>
+              )}
+            </div>
+            {extractionError && <ErrorBanner message={extractionError} />}
+            {extractionPreview && (
+              <div className="extraction-preview-list" aria-live="polite">
+                {extractionPreview.requirements.map((requirement) => (
+                  <article className="extraction-preview-item" key={requirement.requirement_id}>
+                    <div className="mapping-row-heading">
+                      <strong>{requirement.requirement_id}</strong>
+                      <span>{requirement.priority} priority</span>
+                    </div>
+                    <p>{requirement.atomic_text}</p>
+                    {requirement.is_ambiguous && (
+                      <p className="warning-copy">
+                        Review: {requirement.ambiguity_reason ?? "This requirement may need clearer acceptance criteria."}
+                      </p>
+                    )}
+                  </article>
+                ))}
+              </div>
+            )}
           </section>
 
           <section className="form-section">

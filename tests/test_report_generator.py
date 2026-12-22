@@ -507,6 +507,145 @@ class ReportGeneratorTests(unittest.TestCase):
         self.assertEqual(report["analyzer_statuses"], {"security": "TIMEOUT"})
         self.assertEqual(report["unmapped_or_unassociated_evidence"], [])
 
+    def test_report_preserves_test_mapping_and_requirement_coverage(self) -> None:
+        metadata = {
+            **self.metadata,
+            "test_mappings": {
+                "total_test_cases": 1,
+                "coverage_percent": 50.0,
+                "mappings": [
+                    {
+                        "test_id": "TEST-1",
+                        "requirement_ids": ["REQ-1"],
+                        "mapping_type": "explicit",
+                        "confidence": 1.0,
+                    }
+                ],
+            },
+            "test_coverage": [
+                {
+                    "requirement_id": "REQ-1",
+                    "test_ids": ["TEST-1"],
+                    "mapping_status": "explicit_reference",
+                }
+            ],
+        }
+        report = generate_report(
+            self.requirements,
+            self.evidence,
+            self.assessments,
+            metadata,
+        )
+        html_report = generate_html_report(
+            self.requirements,
+            self.evidence,
+            self.assessments,
+            metadata,
+        )
+
+        self.assertEqual(report["test_mappings"]["total_test_cases"], 1)
+        self.assertEqual(report["test_coverage"][0]["mapping_status"], "explicit_reference")
+        self.assertEqual(report["analysis_summary"]["test_mapping_coverage_percent"], 50.0)
+        self.assertIn("Test-to-requirement mapping and coverage", html_report)
+        self.assertIn("TEST-1", html_report)
+
+    def test_requirement_diagnostics_distinguish_test_and_evidence_states(self) -> None:
+        functional_evidence = [
+            {
+                **self.evidence[0],
+                "evidence_id": "E-PASS",
+                "finding": "Declared test passed.",
+                "tool_finding": {"test_id": "TEST-PASS", "status": "PASSED"},
+            },
+            {
+                **self.evidence[0],
+                "evidence_id": "E-FAIL",
+                "finding": "Declared test failed.",
+                "relationship": "CONTRADICTS",
+                "tool_finding": {
+                    "test_id": "TEST-FAIL",
+                    "status": "FAILED",
+                    "expected_behavior_valid": True,
+                },
+            },
+            {
+                **self.evidence[0],
+                "evidence_id": "E-NOT-RUN",
+                "finding": "Sandbox unavailable.",
+                "relationship": "INSUFFICIENT",
+                "tool_finding": {
+                    "test_id": "TEST-NOT-RUN",
+                    "status": "NOT_RUN",
+                },
+            },
+        ]
+        assessment = {
+            **self.assessments[0],
+            "status": "UNKNOWN",
+            "supporting_evidence_ids": ["E-PASS"],
+            "contradicting_evidence_ids": ["E-FAIL"],
+            "insufficient_evidence_ids": ["E-NOT-RUN"],
+        }
+        metadata = {
+            **self.metadata,
+            "requirement_mappings": {
+                "parsed": True,
+                "mappings": [
+                    {
+                        "requirement_id": "REQ-1",
+                        "mapping_type": "candidate",
+                        "matched_keywords": ["sort"],
+                        "score": 1,
+                        "confidence": 0.5,
+                        "locations": [
+                            {
+                                "node_type": "function",
+                                "name": "sort_orders",
+                                "qualified_name": "sort_orders",
+                                "file_path": "orders.py",
+                                "line": 10,
+                                "end_line": 12,
+                            },
+                        ],
+                    },
+                ],
+            },
+        }
+
+        report = generate_report(
+            [self.requirements[0]],
+            functional_evidence,
+            [assessment],
+            metadata,
+        )
+        requirement = report["requirements"][0]
+        diagnostics = requirement["verification_diagnostics"]
+
+        self.assertEqual(requirement["status"], "UNKNOWN")
+        self.assertEqual(diagnostics["associated_evidence_count"], 3)
+        self.assertEqual(diagnostics["functional_test_count"], 3)
+        self.assertEqual(diagnostics["passed_test_count"], 1)
+        self.assertEqual(diagnostics["failed_test_count"], 1)
+        self.assertEqual(diagnostics["not_run_test_count"], 1)
+        self.assertEqual(
+            diagnostics["evidence_relationship_counts"],
+            {"SUPPORTS": 1, "CONTRADICTS": 1, "PARTIALLY_SUPPORTS": 0, "INSUFFICIENT": 1},
+        )
+        self.assertEqual(diagnostics["code_mapping"]["status"], "CANDIDATE")
+        self.assertEqual(
+            diagnostics["code_mapping"]["locations"][0]["qualified_name"],
+            "sort_orders",
+        )
+
+        html_report = generate_html_report(
+            [self.requirements[0]],
+            functional_evidence,
+            [assessment],
+            metadata,
+        )
+        self.assertIn("1 passed, 1 failed, 1 not run", html_report)
+        self.assertIn("sort_orders (line 10)", html_report)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -37,6 +37,7 @@ def test_multiclass_metrics_use_ground_truth_rows_and_prediction_columns() -> No
     assert matrix["SATISFIED"]["UNKNOWN"] == 1
     assert matrix["NOT_SATISFIED"]["SATISFIED"] == 1
     assert metrics["accuracy"] == 0.5
+    assert metrics["weighted_f1"] == 0.4167
     assert metrics["satisfied_vs_rest"]["false_positive_rate"] == 0.5
     assert metrics["satisfied_vs_rest"]["false_negative_rate"] == 0.5
     assert metrics["per_class"]["NOT_SATISFIED"]["false_negative_rate"] == 1.0
@@ -44,6 +45,9 @@ def test_multiclass_metrics_use_ground_truth_rows_and_prediction_columns() -> No
     assert metrics["classification_coverage"] == 0.5
     assert metrics["evidence_coverage"] == 0.5
     assert metrics["mapping_coverage"] == 0.25
+    assert metrics["false_assurance"]["denominator_count"] == 2
+    assert metrics["false_assurance"]["incorrectly_declared_satisfied_count"] == 1
+    assert metrics["false_assurance"]["rate"] == 0.5
 
 
 def test_binary_metrics_return_standard_confusion_counts() -> None:
@@ -81,8 +85,8 @@ def test_metric_input_validation_rejects_mismatched_labels_and_counts() -> None:
 def test_curated_dataset_labels_and_extraction_ids_are_consistent() -> None:
     dataset, raw = _read_dataset(DEFAULT_DATASET)
 
-    assert len(dataset["programs"]) == 12
-    assert sum(len(program["requirements"]) for program in dataset["programs"]) == 13
+    assert len(dataset["programs"]) == 25
+    assert sum(len(program["requirements"]) for program in dataset["programs"]) == 30
     assert raw
     for program in dataset["programs"]:
         records = _build_requirement_records(program)
@@ -145,6 +149,24 @@ def test_benchmark_writes_reproducible_tables_and_chart(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     assert "<svg" in (output_dir / "benchmark-chart.svg").read_text(
+        encoding="utf-8",
+    )
+    assert "<svg" in (output_dir / "benchmark-stage-chart.svg").read_text(
+        encoding="utf-8",
+    )
+    assert "<svg" in (output_dir / "benchmark-runtime-chart.svg").read_text(
+        encoding="utf-8",
+    )
+    assert "<svg" in (output_dir / "benchmark-status-chart.svg").read_text(
+        encoding="utf-8",
+    )
+    assert "<svg" in (output_dir / "benchmark-confusion-matrix.svg").read_text(
+        encoding="utf-8",
+    )
+    assert "false_assurance_rate" in (output_dir / "benchmark-metrics.csv").read_text(
+        encoding="utf-8",
+    )
+    assert "atomic_f1" in (output_dir / "benchmark-stage-metrics.csv").read_text(
         encoding="utf-8",
     )
     html_report = (output_dir / "benchmark-report.html").read_text(encoding="utf-8")

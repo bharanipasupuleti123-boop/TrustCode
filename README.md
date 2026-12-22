@@ -1,6 +1,40 @@
-# TrustCode
+# TrustCode – AI Intent-Aware Explainable Verification Framework
+
+TrustCode analyzes whether submitted Python implementations have evidence for
+their natural-language requirements. It combines deterministic requirement
+decomposition, Python AST navigation, test mapping, isolated functional tests
+when supported, static and Bandit analysis, evidence fusion, and traceable JSON
+and HTML reports. Its objective is to make verification decisions reviewable
+at requirement level and to show uncertainty when evidence is missing or
+conflicting.
+
+This is an exploratory verification tool. AST and test keyword matches are
+candidates, not proof; functional results depend on the declared test oracle;
+and the Trust Score is an evidence summary rather than a general code quality
+or security rating. See [architecture](docs/ARCHITECTURE.md),
+[methodology](docs/METHODOLOGY.md), [security](docs/SECURITY.md), and the
+[production readiness checklist](docs/PRODUCTION_READINESS.md).
+
+## Technology stack and features
+
+- Backend: Python, FastAPI, Uvicorn, Pydantic v2, Python `ast`, Bandit, pytest.
+- Frontend: React 18, TypeScript, React Router, Vite, Tailwind CSS 4, Lucide
+  React, Vitest.
+- Requirement intelligence: atomic requirement extraction, ambiguity flags,
+  AST location candidates, and explicit/inferred test-to-requirement mapping.
+- Verification: functional tests when the isolated worker is operational,
+  structural analysis, Bandit security analysis, normalized evidence, and
+  explainable requirement assessments.
+- Reporting: requirement evidence, gaps, mapping coverage, Trust Score, and
+  downloadable JSON/HTML reports.
+
+Requirement assessments use `SATISFIED`, `PARTIALLY_SATISFIED`,
+`NOT_SATISFIED`, and `UNKNOWN`. A keyword match is a candidate association;
+static/security findings alone do not establish functional behavior.
 
 ## FastAPI backend
+
+The patched backend dependency set requires Python 3.11 or newer.
 
 Open PowerShell in the repository root. Create a Python virtual environment,
 install the backend packages, and start the local API:
@@ -18,7 +52,8 @@ configured isolated execution environment. Otherwise they are reported as
 enables unsandboxed execution. The public health endpoint runs a bounded
 Bubblewrap startup probe that exercises the namespaces and Python runtime used
 by the worker; merely finding the `bwrap` executable does not enable tests.
-When the probe fails, health reports only a generic unavailable status.
+The API must run under a non-root account on Linux. When the worker cannot be
+verified, health reports that reason and tests remain `NOT_RUN`.
 
 For an optional shared bearer-token gate, set `TRUSTCODE_API_TOKEN` to a random
 secret of at least 32 characters. The health endpoint indicates whether the
@@ -34,6 +69,9 @@ $env:TRUSTCODE_API_TOKEN = (python -c "import secrets; print(secrets.token_urlsa
 When the variable is unset, API requests are unauthenticated and protected by
 request validation, request-size limits, a process-wide rate limit, and a
 concurrency limit. CORS only controls browser access; it is not authentication.
+For the full threat model and deployment checks, see
+[`docs/SECURITY.md`](docs/SECURITY.md) and
+[`docs/PRODUCTION_READINESS.md`](docs/PRODUCTION_READINESS.md).
 
 Swagger UI is available at `http://127.0.0.1:8000/docs`; OpenAPI JSON is at
 `http://127.0.0.1:8000/openapi.json`. Verification requests call the existing
@@ -81,6 +119,18 @@ credentials or a container runtime socket into the service.
 
 ### Routes
 
+Versioned integration endpoints are:
+
+- `GET /api/v1/health` for backend status and available analysis modules.
+- `POST /api/v1/requirements/extract` for atomic requirements and extraction counts.
+- `POST /api/v1/analyze` for extraction, AST results, and candidate code mappings.
+- `POST /api/v1/verify` for the full verification, evidence, coverage, and report pipeline.
+
+Extraction and analysis accept `requirements` or `original_requirements`. Code
+analysis does not execute source. Verification returns test mapping coverage
+separately from functional evidence; a candidate test mapping does not change a
+requirement verdict.
+
 - `GET /api/health` — API, pipeline, analyzer, sandbox, code-execution, and
   authentication status without internal runtime diagnostics.
 - `POST /api/analyze` — validates requirements, Python source, optional test
@@ -127,9 +177,11 @@ evidence.
 The request body is capped at 2,500,000 bytes. Individual limits are 120
 characters for project names, 50,000 for requirements, 1,000,000 for source
 code, and 500 test cases. Test and security timeouts can be configured up to
-30 and 120 seconds respectively. CORS allows the deployed Render frontend and
+30 and 120 seconds respectively. CORS allows the deployed Render and
+`https://trustcode.netlify.app` frontends plus
 `http://localhost:5173` / `http://127.0.0.1:5173` by default; override with a
-comma-separated `TRUSTCODE_CORS_ORIGINS` value. Concurrent verification
+comma-separated `TRUSTCODE_CORS_ORIGINS` value containing exact origins. The API
+rejects wildcard origins. Concurrent verification
 capacity defaults to two and can be changed with
 `TRUSTCODE_MAX_CONCURRENT_VERIFICATIONS` (1–8). The process-wide per-minute
 request limit defaults to 30 and can be changed with
@@ -207,47 +259,60 @@ npm run dev
 
 Run `npm ci` the first time or after dependency changes. For later starts,
 `npm run dev` is enough. Open `http://localhost:5173`; the frontend connects to
-`http://127.0.0.1:8000` by default. To use a different API origin, create
+`http://127.0.0.1:8000/api/v1` by default. To use a different API origin, create
 `frontend/.env.local` from `frontend/.env.example` and set
-`VITE_API_BASE_URL` to the backend origin. The Vite development origin is
+`VITE_API_BASE_URL` to the backend URL including `/api/v1`. The Vite development origin is
 `http://localhost:5173`, which is included in the API's default CORS list.
 Production builds require `VITE_API_BASE_URL`; they never fall back to a
 localhost API URL.
 
-## Render deployment
+## Deployment
 
 The repository pins Python 3.13.11 in `.python-version` and Node 24.14.0 in
 `frontend/.nvmrc`.
 
-Frontend Static Site:
+### Netlify frontend
 
-- Root Directory: `frontend`
-- Build Command: `npm ci && npm run build`
-- Publish Directory: `dist`
-- Environment: `VITE_API_BASE_URL=https://trustcode-backend-gtuf.onrender.com`
-- Add a rewrite in Render's Static Site settings: source `/*`, destination
-  `/index.html`, action **Rewrite**. This supports refreshing React Router
-  routes such as `/reports/<id>`.
+- Base directory: `frontend`
+- Build command: `npm run build` (or `npm ci && npm run build` if install and
+  build are combined)
+- Publish directory, relative to the base: `dist`
+- Build environment variable:
+  `VITE_API_BASE_URL=https://trustcode-backend-gtuf.onrender.com/api/v1`
+- Keep `frontend/public/_redirects` (`/* /index.html 200`) so direct navigation
+  and refresh work for React Router routes.
 
-Backend Web Service:
+The API URL is compiled into the public JavaScript bundle. Do not place API
+tokens or other secrets in `VITE_*` variables. Production builds do not fall
+back to localhost. The existing Netlify project and domain were not changed as
+part of this repository work. The backend URL above is the one already
+referenced by the repository; its live availability was not verified here.
 
-- Root Directory: repository root
-- Build Command: `pip install -r backend/requirements.txt`
-- Start Command: `uvicorn backend.api.app:app --host 0.0.0.0 --port $PORT`
-- Health Check Path: `/api/health`
-- Environment:
-  `TRUSTCODE_CORS_ORIGINS=https://trustcode-frontend.onrender.com,http://localhost:5173,http://127.0.0.1:5173`
-  and optionally `TRUSTCODE_MAX_CONCURRENT_VERIFICATIONS=2`,
-  `TRUSTCODE_MAX_VERIFICATIONS_PER_MINUTE=30`.
-- Leave `TRUSTCODE_API_TOKEN` unset for the public browser frontend unless
-  users are intentionally expected to provide a token themselves.
+### FastAPI backend (existing Render service)
 
-After deploy, check `https://trustcode-backend-gtuf.onrender.com/api/health`.
-The health response's `code_execution.operational` reflects a live isolated
-startup probe. If it is false, functional tests remain `NOT_RUN`; verification
-does not execute submitted code without that sandbox. Render's support for the
-required namespaces must be confirmed by this probe on the actual service
-before enabling public test execution.
+- Root directory: repository root, where `backend/requirements.txt` is located
+- Build command: `pip install -r backend/requirements.txt`
+- Start command: `uvicorn backend.api.app:app --host 0.0.0.0 --port $PORT`
+- Health check path: `/api/v1/health`
+- Backend URL currently referenced in this repository:
+  `https://trustcode-backend-gtuf.onrender.com`
+- Set `TRUSTCODE_CORS_ORIGINS` to exact frontend origins. For the default
+  Netlify domain, a production-only value is `https://trustcode.netlify.app`;
+  include localhost origins only in a development deployment.
+- Set a backend-only `TRUSTCODE_API_TOKEN` before public use if requests should
+  require a bearer token. The frontend asks the user for this token and keeps
+  it in memory; do not put it in a frontend build variable.
+
+The API reads the platform-provided `PORT` only through the start command; it
+does not load `.env` files itself. The deployed host must run the service as a
+non-root Linux user and pass the live Bubblewrap sandbox probe before it can
+execute submitted tests. If the probe fails, tests are reported as `NOT_RUN`
+and `verification_status=NOT_EXECUTED`; the API does not fall back to host
+execution. The Render service and its live probe were not reachable from the
+review environment, so neither is confirmed deployed or operational.
+
+See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for environment variables and
+the deployment checklist.
 
 ### Run a verification in the app
 
@@ -261,11 +326,11 @@ before enabling public test execution.
    statuses, evidence, and Trust Score on the results page.
 5. Open **Reports** to revisit saved reports or download the JSON report.
 
-The API health endpoint is available at `http://127.0.0.1:8000/api/health`.
+The API health endpoint is available at `http://127.0.0.1:8000/api/v1/health`.
 In PowerShell, inspect it with:
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:8000/api/health | ConvertTo-Json -Depth 5
+Invoke-RestMethod http://127.0.0.1:8000/api/v1/health | ConvertTo-Json -Depth 5
 ```
 
 ### Trust Score
@@ -441,6 +506,39 @@ verification pipeline; source-to-AST keyword matches do not contribute to
 those verdicts. The submitted `eval` example exercises the installed Bandit
 analyzer without being invoked by a functional test.
 
-The completed-analysis lookup and recent browser history are lightweight
-in-memory/localStorage state. Generated JSON and HTML reports are stored on
-the backend and remain available after an API restart.
+The completed-analysis lookup is process-local memory. Generated JSON and HTML
+reports are stored on the backend filesystem under `TRUSTCODE_REPORT_DIR` and
+can survive an API restart if that filesystem is persistent. Ephemeral hosting
+storage can lose them on restart or redeploy. Recent browser history stores
+report metadata and IDs in localStorage, not submitted source code.
+
+### Benchmark and experimental evaluation
+
+The reproducible synthetic benchmark, ground-truth annotations, metric
+definitions, generated results, and reproduction instructions are documented in
+[`evaluation/README.md`](evaluation/README.md). The checked-in run is in
+[`evaluation/results/benchmark-report.md`](evaluation/results/benchmark-report.md)
+and [`evaluation/results/benchmark-report.html`](evaluation/results/benchmark-report.html).
+It contains 25 synthetic programs and 30 requirement instances. On the recorded
+Windows run, workers did not execute, Bandit timed out, and the combined
+configuration classified all cases as `UNKNOWN`; its 13.3% accuracy is not a
+claim of useful production performance. The manual explanation-grounding review
+rubric is in
+[`evaluation/EXPLANATION_CHECKLIST.md`](evaluation/EXPLANATION_CHECKLIST.md).
+
+## Project structure
+
+```text
+TrustCode/
+├── backend/
+│   ├── api/                 # FastAPI routes and Pydantic request/response models
+│   ├── requirements/        # Requirement models and deterministic extraction
+│   ├── mapping/             # AST and test-to-requirement candidate mappings
+│   ├── verification/        # Functional worker, AST/static, and Bandit analysis
+│   ├── evidence/            # Evidence normalization and requirement assessment
+│   └── reports/             # Traceable JSON and HTML report generation
+├── frontend/                # React 18 + TypeScript + Vite SPA
+├── evaluation/              # Synthetic benchmark and checked-in outputs
+├── docs/                    # Architecture, methodology, security, deployment
+└── tests/                   # pytest backend tests
+```

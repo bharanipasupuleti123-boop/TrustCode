@@ -15,7 +15,30 @@
           "text": "Return values in descending order.",
           "ground_truth": "SATISFIED",
           "label_basis": "oracle_tests",
-          "rationale": "The deterministic oracle checks a mixed-order input and the implementation returns the exact descending sequence."
+          "rationale": "The deterministic oracle checks a mixed-order input and the implementation returns the exact descending sequence.",
+          "is_ambiguous": false,
+          "expected_locations": [
+            "sort_values"
+          ],
+          "expected_test_coverage": {
+            "status": "COVERED",
+            "test_ids": [
+              "TEST-SORT-001"
+            ]
+          },
+          "known_ambiguity": {
+            "is_ambiguous": false,
+            "reason": null
+          },
+          "expected_evidence": [
+            {
+              "evidence_type": "functional_test_oracle",
+              "test_ids": [
+                "TEST-SORT-001"
+              ],
+              "basis": "oracle_tests"
+            }
+          ]
         }
       ],
       "test_cases": [
@@ -23,13 +46,57 @@
           "test_id": "TEST-SORT-001",
           "requirement_id": "REQ-001",
           "function": "sort_values",
-          "args": [[2, 5, 1]],
-          "expected": [5, 2, 1],
+          "args": [
+            [
+              2,
+              5,
+              1
+            ]
+          ],
+          "expected": [
+            5,
+            2,
+            1
+          ],
           "expected_behavior_valid": true
         }
       ],
       "security_ground_truth": null,
-      "security_rationale": null
+      "security_rationale": null,
+      "original_input": "Return values in descending order.",
+      "category": "sorting",
+      "test_mapping_ground_truth": [
+        {
+          "test_id": "TEST-SORT-001",
+          "requirement_ids": [
+            "REQ-001"
+          ]
+        }
+      ],
+      "mapping_test_cases": [
+        {
+          "test_id": "TEST-SORT-001",
+          "requirement_id": "REQ-001",
+          "function": "sort_values",
+          "args": [
+            [
+              2,
+              5,
+              1
+            ]
+          ],
+          "expected": [
+            5,
+            2,
+            1
+          ],
+          "expected_behavior_valid": true
+        }
+      ],
+      "known_ambiguity": [],
+      "known_limitations": [
+        "Synthetic, author-written fixture; not sampled from production or real AI-generated projects."
+      ]
     },
     {
       "program_id": "sort-contradiction",
@@ -42,7 +109,30 @@
           "text": "Return values in descending order.",
           "ground_truth": "NOT_SATISFIED",
           "label_basis": "oracle_tests",
-          "rationale": "The valid descending-order oracle fails because the implementation sorts ascending."
+          "rationale": "The valid descending-order oracle fails because the implementation sorts ascending.",
+          "is_ambiguous": false,
+          "expected_locations": [
+            "sort_values"
+          ],
+          "expected_test_coverage": {
+            "status": "COVERED",
+            "test_ids": [
+              "TEST-SORT-001"
+            ]
+          },
+          "known_ambiguity": {
+            "is_ambiguous": false,
+            "reason": null
+          },
+          "expected_evidence": [
+            {
+              "evidence_type": "functional_test_oracle",
+              "test_ids": [
+                "TEST-SORT-001"
+              ],
+              "basis": "oracle_tests"
+            }
+          ]
         }
       ],
       "test_cases": [
@@ -50,13 +140,57 @@
           "test_id": "TEST-SORT-001",
           "requirement_id": "REQ-001",
           "function": "sort_values",
-          "args": [[2, 5, 1]],
-          "expected": [5, 2, 1],
+          "args": [
+            [
+              2,
+              5,
+              1
+            ]
+          ],
+          "expected": [
+            5,
+            2,
+            1
+          ],
           "expected_behavior_valid": true
         }
       ],
       "security_ground_truth": null,
-      "security_rationale": null
+      "security_rationale": null,
+      "original_input": "Return values in descending order.",
+      "category": "sorting",
+      "test_mapping_ground_truth": [
+        {
+          "test_id": "TEST-SORT-001",
+          "requirement_ids": [
+            "REQ-001"
+          ]
+        }
+      ],
+      "mapping_test_cases": [
+        {
+          "test_id": "TEST-SORT-001",
+          "requirement_id": "REQ-001",
+          "function": "sort_values",
+          "args": [
+            [
+              2,
+              5,
+              1
+            ]
+          ],
+          "expected": [
+            5,
+            2,
+            1
+          ],
+          "expected_behavior_valid": true
+        }
+      ],
+      "known_ambiguity": [],
+      "known_limitations": [
+        "Synthetic, author-written fixture; not sampled from production or real AI-generated projects."
+      ]
     },
     {
       "program_id": "parity-complete",
@@ -67,10 +201,38 @@
         {
           "requirement_id": "REQ-001",
           "text": "Return values matching the requested parity in their original order.",
-          "sub_requirements": ["even", "odd"],
+          "sub_requirements": [
+            "even",
+            "odd"
+          ],
           "ground_truth": "SATISFIED",
           "label_basis": "scope_oracle_tests",
-          "rationale": "Both explicitly declared parity scopes pass their independent deterministic oracle."
+          "rationale": "Both explicitly declared parity scopes pass their independent deterministic oracle.",
+          "is_ambiguous": false,
+          "expected_locations": [
+            "select_parity"
+          ],
+          "expected_test_coverage": {
+            "status": "COVERED",
+            "test_ids": [
+              "TEST-PARITY-EVEN",
+              "TEST-PARITY-ODD"
+            ]
+          },
+          "known_ambiguity": {
+            "is_ambiguous": false,
+            "reason": null
+          },
+          "expected_evidence": [
+            {
+              "evidence_type": "functional_test_oracle",
+              "test_ids": [
+                "TEST-PARITY-EVEN",
+                "TEST-PARITY-ODD"
+              ],
+              "basis": "scope_oracle_tests"
+            }
+          ]
         }
       ],
       "test_cases": [
@@ -79,8 +241,19 @@
           "requirement_id": "REQ-001",
           "sub_requirement_id": "even",
           "function": "select_parity",
-          "args": [[1, 2, 3, 4], 0],
-          "expected": [2, 4],
+          "args": [
+            [
+              1,
+              2,
+              3,
+              4
+            ],
+            0
+          ],
+          "expected": [
+            2,
+            4
+          ],
           "expected_behavior_valid": true
         },
         {
@@ -88,13 +261,86 @@
           "requirement_id": "REQ-001",
           "sub_requirement_id": "odd",
           "function": "select_parity",
-          "args": [[1, 2, 3, 4], 1],
-          "expected": [1, 3],
+          "args": [
+            [
+              1,
+              2,
+              3,
+              4
+            ],
+            1
+          ],
+          "expected": [
+            1,
+            3
+          ],
           "expected_behavior_valid": true
         }
       ],
       "security_ground_truth": null,
-      "security_rationale": null
+      "security_rationale": null,
+      "original_input": "Return values matching the requested parity in their original order.",
+      "category": "multi-scope",
+      "test_mapping_ground_truth": [
+        {
+          "test_id": "TEST-PARITY-EVEN",
+          "requirement_ids": [
+            "REQ-001"
+          ]
+        },
+        {
+          "test_id": "TEST-PARITY-ODD",
+          "requirement_ids": [
+            "REQ-001"
+          ]
+        }
+      ],
+      "mapping_test_cases": [
+        {
+          "test_id": "TEST-PARITY-EVEN",
+          "requirement_id": "REQ-001",
+          "sub_requirement_id": "even",
+          "function": "select_parity",
+          "args": [
+            [
+              1,
+              2,
+              3,
+              4
+            ],
+            0
+          ],
+          "expected": [
+            2,
+            4
+          ],
+          "expected_behavior_valid": true
+        },
+        {
+          "test_id": "TEST-PARITY-ODD",
+          "requirement_id": "REQ-001",
+          "sub_requirement_id": "odd",
+          "function": "select_parity",
+          "args": [
+            [
+              1,
+              2,
+              3,
+              4
+            ],
+            1
+          ],
+          "expected": [
+            1,
+            3
+          ],
+          "expected_behavior_valid": true
+        }
+      ],
+      "known_ambiguity": [],
+      "known_limitations": [
+        "Synthetic, author-written fixture; not sampled from production or real AI-generated projects."
+      ]
     },
     {
       "program_id": "parity-partial",
@@ -105,10 +351,38 @@
         {
           "requirement_id": "REQ-001",
           "text": "Return values matching the requested parity in their original order.",
-          "sub_requirements": ["even", "odd"],
+          "sub_requirements": [
+            "even",
+            "odd"
+          ],
           "ground_truth": "PARTIALLY_SATISFIED",
           "label_basis": "scope_oracle_tests",
-          "rationale": "The even scope passes while the odd scope fails its valid oracle."
+          "rationale": "The even scope passes while the odd scope fails its valid oracle.",
+          "is_ambiguous": false,
+          "expected_locations": [
+            "select_parity"
+          ],
+          "expected_test_coverage": {
+            "status": "COVERED",
+            "test_ids": [
+              "TEST-PARITY-EVEN",
+              "TEST-PARITY-ODD"
+            ]
+          },
+          "known_ambiguity": {
+            "is_ambiguous": false,
+            "reason": null
+          },
+          "expected_evidence": [
+            {
+              "evidence_type": "functional_test_oracle",
+              "test_ids": [
+                "TEST-PARITY-EVEN",
+                "TEST-PARITY-ODD"
+              ],
+              "basis": "scope_oracle_tests"
+            }
+          ]
         }
       ],
       "test_cases": [
@@ -117,8 +391,19 @@
           "requirement_id": "REQ-001",
           "sub_requirement_id": "even",
           "function": "select_parity",
-          "args": [[1, 2, 3, 4], 0],
-          "expected": [2, 4],
+          "args": [
+            [
+              1,
+              2,
+              3,
+              4
+            ],
+            0
+          ],
+          "expected": [
+            2,
+            4
+          ],
           "expected_behavior_valid": true
         },
         {
@@ -126,13 +411,86 @@
           "requirement_id": "REQ-001",
           "sub_requirement_id": "odd",
           "function": "select_parity",
-          "args": [[1, 2, 3, 4], 1],
-          "expected": [1, 3],
+          "args": [
+            [
+              1,
+              2,
+              3,
+              4
+            ],
+            1
+          ],
+          "expected": [
+            1,
+            3
+          ],
           "expected_behavior_valid": true
         }
       ],
       "security_ground_truth": null,
-      "security_rationale": null
+      "security_rationale": null,
+      "original_input": "Return values matching the requested parity in their original order.",
+      "category": "multi-scope",
+      "test_mapping_ground_truth": [
+        {
+          "test_id": "TEST-PARITY-EVEN",
+          "requirement_ids": [
+            "REQ-001"
+          ]
+        },
+        {
+          "test_id": "TEST-PARITY-ODD",
+          "requirement_ids": [
+            "REQ-001"
+          ]
+        }
+      ],
+      "mapping_test_cases": [
+        {
+          "test_id": "TEST-PARITY-EVEN",
+          "requirement_id": "REQ-001",
+          "sub_requirement_id": "even",
+          "function": "select_parity",
+          "args": [
+            [
+              1,
+              2,
+              3,
+              4
+            ],
+            0
+          ],
+          "expected": [
+            2,
+            4
+          ],
+          "expected_behavior_valid": true
+        },
+        {
+          "test_id": "TEST-PARITY-ODD",
+          "requirement_id": "REQ-001",
+          "sub_requirement_id": "odd",
+          "function": "select_parity",
+          "args": [
+            [
+              1,
+              2,
+              3,
+              4
+            ],
+            1
+          ],
+          "expected": [
+            1,
+            3
+          ],
+          "expected_behavior_valid": true
+        }
+      ],
+      "known_ambiguity": [],
+      "known_limitations": [
+        "Synthetic, author-written fixture; not sampled from production or real AI-generated projects."
+      ]
     },
     {
       "program_id": "invoice-requirement-gap",
@@ -145,14 +503,58 @@
           "text": "Calculate the total of all prices.",
           "ground_truth": "SATISFIED",
           "label_basis": "oracle_tests",
-          "rationale": "The total calculation passes its explicit deterministic oracle."
+          "rationale": "The total calculation passes its explicit deterministic oracle.",
+          "is_ambiguous": false,
+          "expected_locations": [
+            "calculate_total"
+          ],
+          "expected_test_coverage": {
+            "status": "COVERED",
+            "test_ids": [
+              "TEST-TOTAL-001"
+            ]
+          },
+          "known_ambiguity": {
+            "is_ambiguous": false,
+            "reason": null
+          },
+          "expected_evidence": [
+            {
+              "evidence_type": "functional_test_oracle",
+              "test_ids": [
+                "TEST-TOTAL-001"
+              ],
+              "basis": "oracle_tests"
+            }
+          ]
         },
         {
           "requirement_id": "REQ-002",
           "text": "Reject a total exceeding one hundred.",
           "ground_truth": "NOT_SATISFIED",
           "label_basis": "source_inspection",
-          "rationale": "The implementation only sums and contains no limit check; no test case is supplied for this requirement."
+          "rationale": "The implementation only sums and contains no limit check; no test case is supplied for this requirement.",
+          "is_ambiguous": false,
+          "expected_locations": [
+            "calculate_total"
+          ],
+          "expected_test_coverage": {
+            "status": "UNTESTED",
+            "test_ids": []
+          },
+          "known_ambiguity": {
+            "is_ambiguous": false,
+            "reason": null
+          },
+          "expected_evidence": [
+            {
+              "evidence_type": "source_inspection",
+              "qualified_names": [
+                "calculate_total"
+              ],
+              "basis": "source_inspection"
+            }
+          ]
         }
       ],
       "test_cases": [
@@ -160,13 +562,49 @@
           "test_id": "TEST-TOTAL-001",
           "requirement_id": "REQ-001",
           "function": "calculate_total",
-          "args": [[4, 6, 5]],
+          "args": [
+            [
+              4,
+              6,
+              5
+            ]
+          ],
           "expected": 15,
           "expected_behavior_valid": true
         }
       ],
       "security_ground_truth": null,
-      "security_rationale": null
+      "security_rationale": null,
+      "original_input": "Calculate the total of all prices.\nReject a total exceeding one hundred.",
+      "category": "missing-requirement",
+      "test_mapping_ground_truth": [
+        {
+          "test_id": "TEST-TOTAL-001",
+          "requirement_ids": [
+            "REQ-001"
+          ]
+        }
+      ],
+      "mapping_test_cases": [
+        {
+          "test_id": "TEST-TOTAL-001",
+          "requirement_id": "REQ-001",
+          "function": "calculate_total",
+          "args": [
+            [
+              4,
+              6,
+              5
+            ]
+          ],
+          "expected": 15,
+          "expected_behavior_valid": true
+        }
+      ],
+      "known_ambiguity": [],
+      "known_limitations": [
+        "Synthetic, author-written fixture; not sampled from production or real AI-generated projects."
+      ]
     },
     {
       "program_id": "symbol-mismatch-correct",
@@ -179,7 +617,30 @@
           "text": "Return the numbers in ascending order.",
           "ground_truth": "SATISFIED",
           "label_basis": "oracle_tests",
-          "rationale": "The ascending-order oracle passes; the function identifier intentionally provides no matching requirement keywords."
+          "rationale": "The ascending-order oracle passes; the function identifier intentionally provides no matching requirement keywords.",
+          "is_ambiguous": false,
+          "expected_locations": [
+            "f"
+          ],
+          "expected_test_coverage": {
+            "status": "COVERED",
+            "test_ids": [
+              "TEST-ASCENDING-001"
+            ]
+          },
+          "known_ambiguity": {
+            "is_ambiguous": false,
+            "reason": null
+          },
+          "expected_evidence": [
+            {
+              "evidence_type": "functional_test_oracle",
+              "test_ids": [
+                "TEST-ASCENDING-001"
+              ],
+              "basis": "oracle_tests"
+            }
+          ]
         }
       ],
       "test_cases": [
@@ -187,13 +648,57 @@
           "test_id": "TEST-ASCENDING-001",
           "requirement_id": "REQ-001",
           "function": "f",
-          "args": [[4, 1, 3]],
-          "expected": [1, 3, 4],
+          "args": [
+            [
+              4,
+              1,
+              3
+            ]
+          ],
+          "expected": [
+            1,
+            3,
+            4
+          ],
           "expected_behavior_valid": true
         }
       ],
       "security_ground_truth": null,
-      "security_rationale": null
+      "security_rationale": null,
+      "original_input": "Return the numbers in ascending order.",
+      "category": "mapping-boundary",
+      "test_mapping_ground_truth": [
+        {
+          "test_id": "TEST-ASCENDING-001",
+          "requirement_ids": [
+            "REQ-001"
+          ]
+        }
+      ],
+      "mapping_test_cases": [
+        {
+          "test_id": "TEST-ASCENDING-001",
+          "requirement_id": "REQ-001",
+          "function": "f",
+          "args": [
+            [
+              4,
+              1,
+              3
+            ]
+          ],
+          "expected": [
+            1,
+            3,
+            4
+          ],
+          "expected_behavior_valid": true
+        }
+      ],
+      "known_ambiguity": [],
+      "known_limitations": [
+        "Synthetic, author-written fixture; not sampled from production or real AI-generated projects."
+      ]
     },
     {
       "program_id": "symbol-match-defective",
@@ -206,7 +711,30 @@
           "text": "Calculate the total of all prices.",
           "ground_truth": "NOT_SATISFIED",
           "label_basis": "oracle_tests",
-          "rationale": "The identifier matches the requirement keywords, but the deterministic total oracle fails."
+          "rationale": "The identifier matches the requirement keywords, but the deterministic total oracle fails.",
+          "is_ambiguous": false,
+          "expected_locations": [
+            "calculate_total"
+          ],
+          "expected_test_coverage": {
+            "status": "COVERED",
+            "test_ids": [
+              "TEST-TOTAL-001"
+            ]
+          },
+          "known_ambiguity": {
+            "is_ambiguous": false,
+            "reason": null
+          },
+          "expected_evidence": [
+            {
+              "evidence_type": "functional_test_oracle",
+              "test_ids": [
+                "TEST-TOTAL-001"
+              ],
+              "basis": "oracle_tests"
+            }
+          ]
         }
       ],
       "test_cases": [
@@ -214,13 +742,49 @@
           "test_id": "TEST-TOTAL-001",
           "requirement_id": "REQ-001",
           "function": "calculate_total",
-          "args": [[4, 6, 5]],
+          "args": [
+            [
+              4,
+              6,
+              5
+            ]
+          ],
           "expected": 15,
           "expected_behavior_valid": true
         }
       ],
       "security_ground_truth": null,
-      "security_rationale": null
+      "security_rationale": null,
+      "original_input": "Calculate the total of all prices.",
+      "category": "mapping-boundary",
+      "test_mapping_ground_truth": [
+        {
+          "test_id": "TEST-TOTAL-001",
+          "requirement_ids": [
+            "REQ-001"
+          ]
+        }
+      ],
+      "mapping_test_cases": [
+        {
+          "test_id": "TEST-TOTAL-001",
+          "requirement_id": "REQ-001",
+          "function": "calculate_total",
+          "args": [
+            [
+              4,
+              6,
+              5
+            ]
+          ],
+          "expected": 15,
+          "expected_behavior_valid": true
+        }
+      ],
+      "known_ambiguity": [],
+      "known_limitations": [
+        "Synthetic, author-written fixture; not sampled from production or real AI-generated projects."
+      ]
     },
     {
       "program_id": "omitted-feature",
@@ -233,12 +797,38 @@
           "text": "Return whether a supplied token is cryptographically valid.",
           "ground_truth": "NOT_SATISFIED",
           "label_basis": "source_inspection",
-          "rationale": "The source contains no token validation implementation and no test is supplied."
+          "rationale": "The source contains no token validation implementation and no test is supplied.",
+          "is_ambiguous": false,
+          "expected_locations": [],
+          "expected_test_coverage": {
+            "status": "UNTESTED",
+            "test_ids": []
+          },
+          "known_ambiguity": {
+            "is_ambiguous": false,
+            "reason": null
+          },
+          "expected_evidence": [
+            {
+              "evidence_type": "source_inspection",
+              "qualified_names": [],
+              "basis": "source_inspection"
+            }
+          ]
         }
       ],
       "test_cases": [],
       "security_ground_truth": null,
-      "security_rationale": null
+      "security_rationale": null,
+      "original_input": "Return whether a supplied token is cryptographically valid.",
+      "category": "missing-requirement",
+      "test_mapping_ground_truth": [],
+      "mapping_test_cases": [],
+      "known_ambiguity": [],
+      "known_limitations": [
+        "Synthetic, author-written fixture; not sampled from production or real AI-generated projects.",
+        "No executable functional oracle is supplied for this sample."
+      ]
     },
     {
       "program_id": "security-eval",
@@ -251,12 +841,43 @@
           "text": "Parse scalar Python literals without executing code.",
           "ground_truth": "NOT_SATISFIED",
           "label_basis": "source_inspection",
-          "rationale": "The implementation calls eval, which executes the supplied expression; this source is analyzed statically and has no functional test."
+          "rationale": "The implementation calls eval, which executes the supplied expression; this source is analyzed statically and has no functional test.",
+          "is_ambiguous": false,
+          "expected_locations": [
+            "parse_literal"
+          ],
+          "expected_test_coverage": {
+            "status": "UNTESTED",
+            "test_ids": []
+          },
+          "known_ambiguity": {
+            "is_ambiguous": false,
+            "reason": null
+          },
+          "expected_evidence": [
+            {
+              "evidence_type": "source_inspection",
+              "qualified_names": [
+                "parse_literal"
+              ],
+              "basis": "source_inspection"
+            }
+          ]
         }
       ],
       "test_cases": [],
       "security_ground_truth": "POSITIVE",
-      "security_rationale": "A direct eval call is the planted security-relevant pattern. The source must not be executed for this case."
+      "security_rationale": "A direct eval call is the planted security-relevant pattern. The source must not be executed for this case.",
+      "original_input": "Parse scalar Python literals without executing code.",
+      "category": "security",
+      "test_mapping_ground_truth": [],
+      "mapping_test_cases": [],
+      "known_ambiguity": [],
+      "known_limitations": [
+        "Synthetic, author-written fixture; not sampled from production or real AI-generated projects.",
+        "No executable functional oracle is supplied for this sample.",
+        "Security ground truth covers only the planted pattern, not overall security."
+      ]
     },
     {
       "program_id": "security-literal-safe",
@@ -269,7 +890,30 @@
           "text": "Parse scalar Python literals without executing code.",
           "ground_truth": "SATISFIED",
           "label_basis": "oracle_tests_and_source_inspection",
-          "rationale": "The literal parser passes a scalar oracle and uses ast.literal_eval rather than eval."
+          "rationale": "The literal parser passes a scalar oracle and uses ast.literal_eval rather than eval.",
+          "is_ambiguous": false,
+          "expected_locations": [
+            "parse_literal"
+          ],
+          "expected_test_coverage": {
+            "status": "COVERED",
+            "test_ids": [
+              "TEST-LITERAL-001"
+            ]
+          },
+          "known_ambiguity": {
+            "is_ambiguous": false,
+            "reason": null
+          },
+          "expected_evidence": [
+            {
+              "evidence_type": "functional_test_oracle",
+              "test_ids": [
+                "TEST-LITERAL-001"
+              ],
+              "basis": "oracle_tests_and_source_inspection"
+            }
+          ]
         }
       ],
       "test_cases": [
@@ -277,13 +921,42 @@
           "test_id": "TEST-LITERAL-001",
           "requirement_id": "REQ-001",
           "function": "parse_literal",
-          "args": ["42"],
+          "args": [
+            "42"
+          ],
           "expected": 42,
           "expected_behavior_valid": true
         }
       ],
       "security_ground_truth": "NEGATIVE",
-      "security_rationale": "This paired control uses ast.literal_eval for the tested scalar literal; the label is limited to this planted pattern, not a claim of overall security."
+      "security_rationale": "This paired control uses ast.literal_eval for the tested scalar literal; the label is limited to this planted pattern, not a claim of overall security.",
+      "original_input": "Parse scalar Python literals without executing code.",
+      "category": "security",
+      "test_mapping_ground_truth": [
+        {
+          "test_id": "TEST-LITERAL-001",
+          "requirement_ids": [
+            "REQ-001"
+          ]
+        }
+      ],
+      "mapping_test_cases": [
+        {
+          "test_id": "TEST-LITERAL-001",
+          "requirement_id": "REQ-001",
+          "function": "parse_literal",
+          "args": [
+            "42"
+          ],
+          "expected": 42,
+          "expected_behavior_valid": true
+        }
+      ],
+      "known_ambiguity": [],
+      "known_limitations": [
+        "Synthetic, author-written fixture; not sampled from production or real AI-generated projects.",
+        "Security ground truth covers only the planted pattern, not overall security."
+      ]
     },
     {
       "program_id": "runtime-error-requirement",
@@ -296,7 +969,30 @@
           "text": "Return Guest when a user record has no display name.",
           "ground_truth": "NOT_SATISFIED",
           "label_basis": "oracle_contract_and_source_inspection",
-          "rationale": "The explicit valid input lacks display_name and the implementation raises KeyError instead of returning Guest."
+          "rationale": "The explicit valid input lacks display_name and the implementation raises KeyError instead of returning Guest.",
+          "is_ambiguous": false,
+          "expected_locations": [
+            "get_display_name"
+          ],
+          "expected_test_coverage": {
+            "status": "COVERED",
+            "test_ids": [
+              "TEST-DISPLAY-NAME-001"
+            ]
+          },
+          "known_ambiguity": {
+            "is_ambiguous": false,
+            "reason": null
+          },
+          "expected_evidence": [
+            {
+              "evidence_type": "functional_test_oracle",
+              "test_ids": [
+                "TEST-DISPLAY-NAME-001"
+              ],
+              "basis": "oracle_contract_and_source_inspection"
+            }
+          ]
         }
       ],
       "test_cases": [
@@ -304,13 +1000,45 @@
           "test_id": "TEST-DISPLAY-NAME-001",
           "requirement_id": "REQ-001",
           "function": "get_display_name",
-          "args": [{"id": 7}],
+          "args": [
+            {
+              "id": 7
+            }
+          ],
           "expected": "Guest",
           "expected_behavior_valid": true
         }
       ],
       "security_ground_truth": null,
-      "security_rationale": null
+      "security_rationale": null,
+      "original_input": "Return Guest when a user record has no display name.",
+      "category": "execution-error",
+      "test_mapping_ground_truth": [
+        {
+          "test_id": "TEST-DISPLAY-NAME-001",
+          "requirement_ids": [
+            "REQ-001"
+          ]
+        }
+      ],
+      "mapping_test_cases": [
+        {
+          "test_id": "TEST-DISPLAY-NAME-001",
+          "requirement_id": "REQ-001",
+          "function": "get_display_name",
+          "args": [
+            {
+              "id": 7
+            }
+          ],
+          "expected": "Guest",
+          "expected_behavior_valid": true
+        }
+      ],
+      "known_ambiguity": [],
+      "known_limitations": [
+        "Synthetic, author-written fixture; not sampled from production or real AI-generated projects."
+      ]
     },
     {
       "program_id": "underspecified-no-tests",
@@ -323,12 +1051,1163 @@
           "text": "Normalize labels appropriately.",
           "ground_truth": "UNKNOWN",
           "label_basis": "underspecified_requirement",
-          "rationale": "The requirement does not define the expected normalization and no oracle test is supplied."
+          "rationale": "The requirement does not define the expected normalization and no oracle test is supplied.",
+          "is_ambiguous": true,
+          "expected_locations": [
+            "normalize_label"
+          ],
+          "expected_test_coverage": {
+            "status": "UNTESTED",
+            "test_ids": []
+          },
+          "known_ambiguity": {
+            "is_ambiguous": true,
+            "reason": "The requirement does not define the expected normalization and no oracle test is supplied."
+          },
+          "expected_evidence": []
         }
       ],
       "test_cases": [],
       "security_ground_truth": null,
-      "security_rationale": null
+      "security_rationale": null,
+      "original_input": "Normalize labels appropriately.",
+      "category": "insufficient-evidence",
+      "test_mapping_ground_truth": [],
+      "mapping_test_cases": [],
+      "known_ambiguity": [
+        "REQ-001"
+      ],
+      "known_limitations": [
+        "Synthetic, author-written fixture; not sampled from production or real AI-generated projects.",
+        "No executable functional oracle is supplied for this sample."
+      ]
+    },
+    {
+      "program_id": "compound-validation-password",
+      "family": "correct-implementation",
+      "category": "input-validation,password-hashing",
+      "variant": "two-atomic-actions",
+      "original_input": "The application must validate user input and hash passwords before storing them.",
+      "source_code": "import hashlib\n\n\ndef validate_user_input(value):\n    return isinstance(value, str) and bool(value.strip())\n\n\ndef hash_password(password):\n    salt = b\"trustcode-synthetic-salt\"\n    return hashlib.pbkdf2_hmac(\"sha256\", password.encode(\"utf-8\"), salt, 1000).hex()\n",
+      "requirements": [
+        {
+          "requirement_id": "REQ-001",
+          "text": "The application must validate user input.",
+          "ground_truth": "SATISFIED",
+          "label_basis": "oracle_tests_and_source_inspection",
+          "rationale": "Blank and non-string values are rejected by the deterministic oracle.",
+          "is_ambiguous": false,
+          "expected_locations": [
+            "validate_user_input"
+          ],
+          "expected_test_coverage": {
+            "status": "COVERED",
+            "test_ids": [
+              "TEST-INPUT-VALID-001",
+              "TEST-INPUT-VALID-002"
+            ]
+          },
+          "known_ambiguity": {
+            "is_ambiguous": false,
+            "reason": null
+          },
+          "expected_evidence": [
+            {
+              "evidence_type": "functional_test_oracle",
+              "test_ids": [
+                "TEST-INPUT-VALID-001",
+                "TEST-INPUT-VALID-002"
+              ],
+              "basis": "oracle_tests_and_source_inspection"
+            }
+          ]
+        },
+        {
+          "requirement_id": "REQ-002",
+          "text": "The application must hash passwords before storing them.",
+          "ground_truth": "SATISFIED",
+          "label_basis": "oracle_tests_and_source_inspection",
+          "rationale": "The helper returns a PBKDF2-HMAC-SHA256 hexadecimal digest; the fixed salt is synthetic fixture data.",
+          "is_ambiguous": false,
+          "expected_locations": [
+            "hash_password",
+            "hash_password.salt"
+          ],
+          "expected_test_coverage": {
+            "status": "COVERED",
+            "test_ids": [
+              "TEST-PASSWORD-HASH-001"
+            ]
+          },
+          "known_ambiguity": {
+            "is_ambiguous": false,
+            "reason": null
+          },
+          "expected_evidence": [
+            {
+              "evidence_type": "functional_test_oracle",
+              "test_ids": [
+                "TEST-PASSWORD-HASH-001"
+              ],
+              "basis": "oracle_tests_and_source_inspection"
+            }
+          ]
+        }
+      ],
+      "test_cases": [
+        {
+          "test_id": "TEST-INPUT-VALID-001",
+          "requirement_id": "REQ-001",
+          "function": "validate_user_input",
+          "args": [
+            "account-7"
+          ],
+          "expected": true,
+          "expected_behavior_valid": true
+        },
+        {
+          "test_id": "TEST-INPUT-VALID-002",
+          "requirement_id": "REQ-001",
+          "function": "validate_user_input",
+          "args": [
+            "  "
+          ],
+          "expected": false,
+          "expected_behavior_valid": true
+        },
+        {
+          "test_id": "TEST-PASSWORD-HASH-001",
+          "requirement_id": "REQ-002",
+          "function": "hash_password",
+          "args": [
+            "benchmark-password"
+          ],
+          "expected": "4962ef10071fc81656aa79cad56bcc083f64e56f479d142814ae5cdf581d76fa",
+          "expected_behavior_valid": true
+        }
+      ],
+      "mapping_test_cases": [
+        {
+          "test_id": "MAP-INPUT-001",
+          "description": "validate user input and reject blank values"
+        },
+        {
+          "test_id": "MAP-PASSWORD-001",
+          "description": "hash passwords before storing them"
+        },
+        {
+          "test_id": "MAP-UNRELATED-001",
+          "description": "format a greeting message"
+        }
+      ],
+      "test_mapping_ground_truth": [
+        {
+          "test_id": "MAP-INPUT-001",
+          "requirement_ids": [
+            "REQ-001"
+          ]
+        },
+        {
+          "test_id": "MAP-PASSWORD-001",
+          "requirement_ids": [
+            "REQ-002"
+          ]
+        },
+        {
+          "test_id": "MAP-UNRELATED-001",
+          "requirement_ids": []
+        }
+      ],
+      "security_ground_truth": null,
+      "security_rationale": null,
+      "known_ambiguity": [],
+      "known_limitations": [
+        "Synthetic, author-written fixture; not sampled from production or real AI-generated projects."
+      ]
+    },
+    {
+      "program_id": "input-validation-age",
+      "family": "correct-implementation",
+      "category": "input-validation",
+      "variant": "inclusive-boundaries",
+      "original_input": "Accept ages only when they are integers from zero through one hundred twenty inclusive.",
+      "source_code": "def validate_age(age):\n    return isinstance(age, int) and not isinstance(age, bool) and 0 <= age <= 120\n",
+      "requirements": [
+        {
+          "requirement_id": "REQ-001",
+          "text": "Accept ages only when they are integers from zero through one hundred twenty inclusive.",
+          "ground_truth": "SATISFIED",
+          "label_basis": "oracle_tests",
+          "rationale": "Boundary and type oracle cases accept 0 and 120 and reject a boolean and 121.",
+          "is_ambiguous": false,
+          "expected_locations": [
+            "validate_age"
+          ],
+          "expected_test_coverage": {
+            "status": "COVERED",
+            "test_ids": [
+              "TEST-AGE-LOW",
+              "TEST-AGE-HIGH",
+              "TEST-AGE-ABOVE"
+            ]
+          },
+          "known_ambiguity": {
+            "is_ambiguous": false,
+            "reason": null
+          },
+          "expected_evidence": [
+            {
+              "evidence_type": "functional_test_oracle",
+              "test_ids": [
+                "TEST-AGE-LOW",
+                "TEST-AGE-HIGH",
+                "TEST-AGE-ABOVE"
+              ],
+              "basis": "oracle_tests"
+            }
+          ]
+        }
+      ],
+      "test_cases": [
+        {
+          "test_id": "TEST-AGE-LOW",
+          "requirement_id": "REQ-001",
+          "function": "validate_age",
+          "args": [
+            0
+          ],
+          "expected": true,
+          "expected_behavior_valid": true
+        },
+        {
+          "test_id": "TEST-AGE-HIGH",
+          "requirement_id": "REQ-001",
+          "function": "validate_age",
+          "args": [
+            120
+          ],
+          "expected": true,
+          "expected_behavior_valid": true
+        },
+        {
+          "test_id": "TEST-AGE-ABOVE",
+          "requirement_id": "REQ-001",
+          "function": "validate_age",
+          "args": [
+            121
+          ],
+          "expected": false,
+          "expected_behavior_valid": true
+        }
+      ],
+      "test_mapping_ground_truth": [
+        {
+          "test_id": "TEST-AGE-LOW",
+          "requirement_ids": [
+            "REQ-001"
+          ]
+        },
+        {
+          "test_id": "TEST-AGE-HIGH",
+          "requirement_ids": [
+            "REQ-001"
+          ]
+        },
+        {
+          "test_id": "TEST-AGE-ABOVE",
+          "requirement_ids": [
+            "REQ-001"
+          ]
+        }
+      ],
+      "security_ground_truth": null,
+      "security_rationale": null,
+      "mapping_test_cases": [
+        {
+          "test_id": "TEST-AGE-LOW",
+          "requirement_id": "REQ-001",
+          "function": "validate_age",
+          "args": [
+            0
+          ],
+          "expected": true,
+          "expected_behavior_valid": true
+        },
+        {
+          "test_id": "TEST-AGE-HIGH",
+          "requirement_id": "REQ-001",
+          "function": "validate_age",
+          "args": [
+            120
+          ],
+          "expected": true,
+          "expected_behavior_valid": true
+        },
+        {
+          "test_id": "TEST-AGE-ABOVE",
+          "requirement_id": "REQ-001",
+          "function": "validate_age",
+          "args": [
+            121
+          ],
+          "expected": false,
+          "expected_behavior_valid": true
+        }
+      ],
+      "known_ambiguity": [],
+      "known_limitations": [
+        "Synthetic, author-written fixture; not sampled from production or real AI-generated projects."
+      ]
+    },
+    {
+      "program_id": "file-reading-lines",
+      "family": "correct-implementation",
+      "category": "file-handling",
+      "variant": "utf8-trimmed-nonempty-lines",
+      "original_input": "Read UTF-8 file contents.",
+      "source_code": "def read_utf8_lines(path):\n    with open(path, encoding=\"utf-8\") as stream:\n        return [line.strip() for line in stream if line.strip()]\n",
+      "requirements": [
+        {
+          "requirement_id": "REQ-001",
+          "text": "Read UTF-8 file contents.",
+          "ground_truth": "SATISFIED",
+          "label_basis": "source_inspection",
+          "rationale": "The function opens the supplied path as UTF-8 and removes blank lines and surrounding whitespace; this case has no filesystem fixture oracle.",
+          "is_ambiguous": false,
+          "expected_locations": [
+            "read_utf8_lines"
+          ],
+          "expected_test_coverage": {
+            "status": "UNTESTED",
+            "test_ids": []
+          },
+          "known_ambiguity": {
+            "is_ambiguous": false,
+            "reason": null
+          },
+          "expected_evidence": [
+            {
+              "evidence_type": "source_inspection",
+              "qualified_names": [
+                "read_utf8_lines"
+              ],
+              "basis": "source_inspection"
+            }
+          ]
+        }
+      ],
+      "test_cases": [],
+      "test_mapping_ground_truth": [],
+      "security_ground_truth": null,
+      "security_rationale": null,
+      "mapping_test_cases": [],
+      "known_ambiguity": [],
+      "known_limitations": [
+        "Synthetic, author-written fixture; not sampled from production or real AI-generated projects.",
+        "No executable functional oracle is supplied for this sample.",
+        "The functional runner does not create file fixtures, so this label uses source inspection."
+      ]
+    },
+    {
+      "program_id": "positive-data-filter",
+      "family": "correct-implementation",
+      "category": "data-processing",
+      "variant": "stable-positive-filter",
+      "original_input": "Return only positive numbers in their original order.",
+      "source_code": "def positive_values(values):\n    return [value for value in values if value > 0]\n",
+      "requirements": [
+        {
+          "requirement_id": "REQ-001",
+          "text": "Return only positive numbers in their original order.",
+          "ground_truth": "SATISFIED",
+          "label_basis": "oracle_tests",
+          "rationale": "The oracle checks filtering and preservation of source order.",
+          "is_ambiguous": false,
+          "expected_locations": [
+            "positive_values"
+          ],
+          "expected_test_coverage": {
+            "status": "COVERED",
+            "test_ids": [
+              "TEST-POSITIVE-001"
+            ]
+          },
+          "known_ambiguity": {
+            "is_ambiguous": false,
+            "reason": null
+          },
+          "expected_evidence": [
+            {
+              "evidence_type": "functional_test_oracle",
+              "test_ids": [
+                "TEST-POSITIVE-001"
+              ],
+              "basis": "oracle_tests"
+            }
+          ]
+        }
+      ],
+      "test_cases": [
+        {
+          "test_id": "TEST-POSITIVE-001",
+          "requirement_id": "REQ-001",
+          "function": "positive_values",
+          "args": [
+            [
+              -2,
+              4,
+              0,
+              1,
+              -1
+            ]
+          ],
+          "expected": [
+            4,
+            1
+          ],
+          "expected_behavior_valid": true
+        }
+      ],
+      "test_mapping_ground_truth": [
+        {
+          "test_id": "TEST-POSITIVE-001",
+          "requirement_ids": [
+            "REQ-001"
+          ]
+        }
+      ],
+      "security_ground_truth": null,
+      "security_rationale": null,
+      "mapping_test_cases": [
+        {
+          "test_id": "TEST-POSITIVE-001",
+          "requirement_id": "REQ-001",
+          "function": "positive_values",
+          "args": [
+            [
+              -2,
+              4,
+              0,
+              1,
+              -1
+            ]
+          ],
+          "expected": [
+            4,
+            1
+          ],
+          "expected_behavior_valid": true
+        }
+      ],
+      "known_ambiguity": [],
+      "known_limitations": [
+        "Synthetic, author-written fixture; not sampled from production or real AI-generated projects."
+      ]
+    },
+    {
+      "program_id": "authentication-token",
+      "family": "correct-implementation",
+      "category": "authentication",
+      "variant": "registered-token-match",
+      "original_input": "Accept an authentication attempt only when its supplied token matches the registered token for that user.",
+      "source_code": "def authenticate_user(user_id, supplied_token, registered_tokens):\n    return registered_tokens.get(user_id) == supplied_token\n",
+      "requirements": [
+        {
+          "requirement_id": "REQ-001",
+          "text": "Accept an authentication attempt only when its supplied token matches the registered token for that user.",
+          "ground_truth": "SATISFIED",
+          "label_basis": "oracle_tests",
+          "rationale": "Matching and mismatching token oracle cases produce the expected booleans.",
+          "is_ambiguous": false,
+          "expected_locations": [
+            "authenticate_user"
+          ],
+          "expected_test_coverage": {
+            "status": "COVERED",
+            "test_ids": [
+              "TEST-AUTH-YES",
+              "TEST-AUTH-NO"
+            ]
+          },
+          "known_ambiguity": {
+            "is_ambiguous": false,
+            "reason": null
+          },
+          "expected_evidence": [
+            {
+              "evidence_type": "functional_test_oracle",
+              "test_ids": [
+                "TEST-AUTH-YES",
+                "TEST-AUTH-NO"
+              ],
+              "basis": "oracle_tests"
+            }
+          ]
+        }
+      ],
+      "test_cases": [
+        {
+          "test_id": "TEST-AUTH-YES",
+          "requirement_id": "REQ-001",
+          "function": "authenticate_user",
+          "args": [
+            "user-1",
+            "token-x",
+            {
+              "user-1": "token-x"
+            }
+          ],
+          "expected": true,
+          "expected_behavior_valid": true
+        },
+        {
+          "test_id": "TEST-AUTH-NO",
+          "requirement_id": "REQ-001",
+          "function": "authenticate_user",
+          "args": [
+            "user-1",
+            "token-y",
+            {
+              "user-1": "token-x"
+            }
+          ],
+          "expected": false,
+          "expected_behavior_valid": true
+        }
+      ],
+      "test_mapping_ground_truth": [
+        {
+          "test_id": "TEST-AUTH-YES",
+          "requirement_ids": [
+            "REQ-001"
+          ]
+        },
+        {
+          "test_id": "TEST-AUTH-NO",
+          "requirement_ids": [
+            "REQ-001"
+          ]
+        }
+      ],
+      "security_ground_truth": null,
+      "security_rationale": null,
+      "mapping_test_cases": [
+        {
+          "test_id": "TEST-AUTH-YES",
+          "requirement_id": "REQ-001",
+          "function": "authenticate_user",
+          "args": [
+            "user-1",
+            "token-x",
+            {
+              "user-1": "token-x"
+            }
+          ],
+          "expected": true,
+          "expected_behavior_valid": true
+        },
+        {
+          "test_id": "TEST-AUTH-NO",
+          "requirement_id": "REQ-001",
+          "function": "authenticate_user",
+          "args": [
+            "user-1",
+            "token-y",
+            {
+              "user-1": "token-x"
+            }
+          ],
+          "expected": false,
+          "expected_behavior_valid": true
+        }
+      ],
+      "known_ambiguity": [],
+      "known_limitations": [
+        "Synthetic, author-written fixture; not sampled from production or real AI-generated projects."
+      ]
+    },
+    {
+      "program_id": "incorrect-average",
+      "family": "incorrect-implementation",
+      "category": "mathematical-calculation",
+      "variant": "returns-sum-instead-of-mean",
+      "original_input": "Return the arithmetic mean of the supplied values.",
+      "source_code": "def calculate_average(values):\n    return sum(values)\n",
+      "requirements": [
+        {
+          "requirement_id": "REQ-001",
+          "text": "Return the arithmetic mean of the supplied values.",
+          "ground_truth": "NOT_SATISFIED",
+          "label_basis": "oracle_tests",
+          "rationale": "The implementation returns a sum for a case whose expected arithmetic mean is 3.",
+          "is_ambiguous": false,
+          "expected_locations": [
+            "calculate_average"
+          ],
+          "expected_test_coverage": {
+            "status": "COVERED",
+            "test_ids": [
+              "TEST-AVERAGE-001"
+            ]
+          },
+          "known_ambiguity": {
+            "is_ambiguous": false,
+            "reason": null
+          },
+          "expected_evidence": [
+            {
+              "evidence_type": "functional_test_oracle",
+              "test_ids": [
+                "TEST-AVERAGE-001"
+              ],
+              "basis": "oracle_tests"
+            }
+          ]
+        }
+      ],
+      "test_cases": [
+        {
+          "test_id": "TEST-AVERAGE-001",
+          "requirement_id": "REQ-001",
+          "function": "calculate_average",
+          "args": [
+            [
+              2,
+              4
+            ]
+          ],
+          "expected": 3,
+          "expected_behavior_valid": true
+        }
+      ],
+      "test_mapping_ground_truth": [
+        {
+          "test_id": "TEST-AVERAGE-001",
+          "requirement_ids": [
+            "REQ-001"
+          ]
+        }
+      ],
+      "security_ground_truth": null,
+      "security_rationale": null,
+      "mapping_test_cases": [
+        {
+          "test_id": "TEST-AVERAGE-001",
+          "requirement_id": "REQ-001",
+          "function": "calculate_average",
+          "args": [
+            [
+              2,
+              4
+            ]
+          ],
+          "expected": 3,
+          "expected_behavior_valid": true
+        }
+      ],
+      "known_ambiguity": [],
+      "known_limitations": [
+        "Synthetic, author-written fixture; not sampled from production or real AI-generated projects."
+      ]
+    },
+    {
+      "program_id": "partial-account-validation",
+      "family": "partial-implementation",
+      "category": "input-validation",
+      "variant": "email-checked-age-omitted",
+      "original_input": "Validate the email field and check age boundaries from zero to one hundred twenty.",
+      "source_code": "def validate_account(email, age):\n    return isinstance(email, str) and \"@\" in email\n",
+      "requirements": [
+        {
+          "requirement_id": "REQ-001",
+          "text": "Validate the email field.",
+          "ground_truth": "SATISFIED",
+          "label_basis": "scope_oracle_tests",
+          "rationale": "A valid and invalid email oracle pair is handled by the email condition.",
+          "is_ambiguous": false,
+          "expected_locations": [
+            "validate_account"
+          ],
+          "expected_test_coverage": {
+            "status": "COVERED",
+            "test_ids": [
+              "TEST-ACCOUNT-EMAIL"
+            ]
+          },
+          "known_ambiguity": {
+            "is_ambiguous": false,
+            "reason": null
+          },
+          "expected_evidence": [
+            {
+              "evidence_type": "functional_test_oracle",
+              "test_ids": [
+                "TEST-ACCOUNT-EMAIL"
+              ],
+              "basis": "scope_oracle_tests"
+            }
+          ]
+        },
+        {
+          "requirement_id": "REQ-002",
+          "text": "Check age boundaries from zero to one hundred twenty.",
+          "ground_truth": "NOT_SATISFIED",
+          "label_basis": "scope_oracle_tests",
+          "rationale": "The source ignores age; the valid age boundary oracle fails.",
+          "is_ambiguous": false,
+          "expected_locations": [
+            "validate_account"
+          ],
+          "expected_test_coverage": {
+            "status": "COVERED",
+            "test_ids": [
+              "TEST-ACCOUNT-AGE"
+            ]
+          },
+          "known_ambiguity": {
+            "is_ambiguous": false,
+            "reason": null
+          },
+          "expected_evidence": [
+            {
+              "evidence_type": "functional_test_oracle",
+              "test_ids": [
+                "TEST-ACCOUNT-AGE"
+              ],
+              "basis": "scope_oracle_tests"
+            }
+          ]
+        }
+      ],
+      "test_cases": [
+        {
+          "test_id": "TEST-ACCOUNT-EMAIL",
+          "requirement_id": "REQ-001",
+          "function": "validate_account",
+          "args": [
+            "a@example.test",
+            35
+          ],
+          "expected": true,
+          "expected_behavior_valid": true
+        },
+        {
+          "test_id": "TEST-ACCOUNT-AGE",
+          "requirement_id": "REQ-002",
+          "function": "validate_account",
+          "args": [
+            "a@example.test",
+            121
+          ],
+          "expected": false,
+          "expected_behavior_valid": true
+        }
+      ],
+      "test_mapping_ground_truth": [
+        {
+          "test_id": "TEST-ACCOUNT-EMAIL",
+          "requirement_ids": [
+            "REQ-001"
+          ]
+        },
+        {
+          "test_id": "TEST-ACCOUNT-AGE",
+          "requirement_ids": [
+            "REQ-002"
+          ]
+        }
+      ],
+      "security_ground_truth": null,
+      "security_rationale": null,
+      "mapping_test_cases": [
+        {
+          "test_id": "TEST-ACCOUNT-EMAIL",
+          "requirement_id": "REQ-001",
+          "function": "validate_account",
+          "args": [
+            "a@example.test",
+            35
+          ],
+          "expected": true,
+          "expected_behavior_valid": true
+        },
+        {
+          "test_id": "TEST-ACCOUNT-AGE",
+          "requirement_id": "REQ-002",
+          "function": "validate_account",
+          "args": [
+            "a@example.test",
+            121
+          ],
+          "expected": false,
+          "expected_behavior_valid": true
+        }
+      ],
+      "known_ambiguity": [],
+      "known_limitations": [
+        "Synthetic, author-written fixture; not sampled from production or real AI-generated projects."
+      ]
+    },
+    {
+      "program_id": "empty-notification",
+      "family": "missing-functionality",
+      "category": "missing-functionality",
+      "variant": "empty-function-body",
+      "original_input": "Send a notification containing the supplied recipient and message.",
+      "source_code": "def send_notification(recipient, message):\n    pass\n",
+      "requirements": [
+        {
+          "requirement_id": "REQ-001",
+          "text": "Send a notification containing the supplied recipient and message.",
+          "ground_truth": "NOT_SATISFIED",
+          "label_basis": "source_inspection",
+          "rationale": "The function body is empty and has no test case.",
+          "is_ambiguous": false,
+          "expected_locations": [
+            "send_notification"
+          ],
+          "expected_test_coverage": {
+            "status": "UNTESTED",
+            "test_ids": []
+          },
+          "known_ambiguity": {
+            "is_ambiguous": false,
+            "reason": null
+          },
+          "expected_evidence": [
+            {
+              "evidence_type": "source_inspection",
+              "qualified_names": [
+                "send_notification"
+              ],
+              "basis": "source_inspection"
+            }
+          ]
+        }
+      ],
+      "test_cases": [],
+      "test_mapping_ground_truth": [],
+      "security_ground_truth": null,
+      "security_rationale": null,
+      "mapping_test_cases": [],
+      "known_ambiguity": [],
+      "known_limitations": [
+        "Synthetic, author-written fixture; not sampled from production or real AI-generated projects.",
+        "No executable functional oracle is supplied for this sample."
+      ]
+    },
+    {
+      "program_id": "missing-error-handling",
+      "family": "incorrect-implementation",
+      "category": "error-handling",
+      "variant": "invalid-input-raises",
+      "original_input": "Return None when a supplied quantity is not a valid integer.",
+      "source_code": "def parse_quantity(value):\n    return int(value)\n",
+      "requirements": [
+        {
+          "requirement_id": "REQ-001",
+          "text": "Return None when a supplied quantity is not a valid integer.",
+          "ground_truth": "NOT_SATISFIED",
+          "label_basis": "oracle_tests",
+          "rationale": "Invalid text raises ValueError rather than returning None.",
+          "is_ambiguous": false,
+          "expected_locations": [
+            "parse_quantity"
+          ],
+          "expected_test_coverage": {
+            "status": "COVERED",
+            "test_ids": [
+              "TEST-QUANTITY-INVALID"
+            ]
+          },
+          "known_ambiguity": {
+            "is_ambiguous": false,
+            "reason": null
+          },
+          "expected_evidence": [
+            {
+              "evidence_type": "functional_test_oracle",
+              "test_ids": [
+                "TEST-QUANTITY-INVALID"
+              ],
+              "basis": "oracle_tests"
+            }
+          ]
+        }
+      ],
+      "test_cases": [
+        {
+          "test_id": "TEST-QUANTITY-INVALID",
+          "requirement_id": "REQ-001",
+          "function": "parse_quantity",
+          "args": [
+            "not-a-number"
+          ],
+          "expected": null,
+          "expected_behavior_valid": true
+        }
+      ],
+      "test_mapping_ground_truth": [
+        {
+          "test_id": "TEST-QUANTITY-INVALID",
+          "requirement_ids": [
+            "REQ-001"
+          ]
+        }
+      ],
+      "security_ground_truth": null,
+      "security_rationale": null,
+      "mapping_test_cases": [
+        {
+          "test_id": "TEST-QUANTITY-INVALID",
+          "requirement_id": "REQ-001",
+          "function": "parse_quantity",
+          "args": [
+            "not-a-number"
+          ],
+          "expected": null,
+          "expected_behavior_valid": true
+        }
+      ],
+      "known_ambiguity": [],
+      "known_limitations": [
+        "Synthetic, author-written fixture; not sampled from production or real AI-generated projects."
+      ]
+    },
+    {
+      "program_id": "ambiguous-examples",
+      "family": "ambiguous-requirements",
+      "category": "ambiguity",
+      "variant": "speed-security-usability",
+      "original_input": "The application should be fast.\nThe system must be secure.\nThe interface should be user-friendly.",
+      "source_code": "def process_quickly(values):\n    return list(values)\n\n\ndef secure_store(value):\n    return value\n\n\ndef user_friendly_summary(value):\n    return str(value)\n",
+      "requirements": [
+        {
+          "requirement_id": "REQ-001",
+          "text": "The application should be fast.",
+          "ground_truth": "UNKNOWN",
+          "label_basis": "ambiguity_annotation",
+          "rationale": "No measurable response-time limit or workload is defined.",
+          "is_ambiguous": true,
+          "expected_locations": [
+            "process_quickly"
+          ],
+          "expected_test_coverage": {
+            "status": "UNTESTED",
+            "test_ids": []
+          },
+          "known_ambiguity": {
+            "is_ambiguous": true,
+            "reason": "No measurable response-time limit or workload is defined."
+          },
+          "expected_evidence": []
+        },
+        {
+          "requirement_id": "REQ-002",
+          "text": "The system must be secure.",
+          "ground_truth": "UNKNOWN",
+          "label_basis": "ambiguity_annotation",
+          "rationale": "No threat model or security acceptance criteria are defined.",
+          "is_ambiguous": true,
+          "expected_locations": [
+            "secure_store"
+          ],
+          "expected_test_coverage": {
+            "status": "UNTESTED",
+            "test_ids": []
+          },
+          "known_ambiguity": {
+            "is_ambiguous": true,
+            "reason": "No threat model or security acceptance criteria are defined."
+          },
+          "expected_evidence": []
+        },
+        {
+          "requirement_id": "REQ-003",
+          "text": "The interface should be user-friendly.",
+          "ground_truth": "UNKNOWN",
+          "label_basis": "ambiguity_annotation",
+          "rationale": "No usability tasks or measurable success criteria are defined.",
+          "is_ambiguous": true,
+          "expected_locations": [
+            "user_friendly_summary"
+          ],
+          "expected_test_coverage": {
+            "status": "UNTESTED",
+            "test_ids": []
+          },
+          "known_ambiguity": {
+            "is_ambiguous": true,
+            "reason": "No usability tasks or measurable success criteria are defined."
+          },
+          "expected_evidence": []
+        }
+      ],
+      "test_cases": [],
+      "test_mapping_ground_truth": [],
+      "security_ground_truth": null,
+      "security_rationale": null,
+      "mapping_test_cases": [],
+      "known_ambiguity": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003"
+      ],
+      "known_limitations": [
+        "Synthetic, author-written fixture; not sampled from production or real AI-generated projects.",
+        "No executable functional oracle is supplied for this sample."
+      ]
+    },
+    {
+      "program_id": "unsafe-subprocess-fixture",
+      "family": "security-pattern",
+      "category": "security-subprocess",
+      "variant": "shell-true-static-only",
+      "original_input": "Run a fixed benchmark command without shell interpretation.",
+      "source_code": "import subprocess\n\n\ndef run_fixed_command():\n    return subprocess.run(\"echo benchmark\", shell=True, check=False, capture_output=True, text=True).stdout\n",
+      "requirements": [
+        {
+          "requirement_id": "REQ-001",
+          "text": "Run a fixed benchmark command without shell interpretation.",
+          "ground_truth": "NOT_SATISFIED",
+          "label_basis": "source_inspection",
+          "rationale": "The call sets shell=True; this fixture is scanned but never executed.",
+          "is_ambiguous": false,
+          "expected_locations": [
+            "run_fixed_command"
+          ],
+          "expected_test_coverage": {
+            "status": "UNTESTED",
+            "test_ids": []
+          },
+          "known_ambiguity": {
+            "is_ambiguous": false,
+            "reason": null
+          },
+          "expected_evidence": [
+            {
+              "evidence_type": "source_inspection",
+              "qualified_names": [
+                "run_fixed_command"
+              ],
+              "basis": "source_inspection"
+            }
+          ]
+        }
+      ],
+      "test_cases": [],
+      "test_mapping_ground_truth": [],
+      "security_ground_truth": "POSITIVE",
+      "security_rationale": "Bandit shell invocation pattern is intentionally present; no command is run by this benchmark.",
+      "mapping_test_cases": [],
+      "known_ambiguity": [],
+      "known_limitations": [
+        "Synthetic, author-written fixture; not sampled from production or real AI-generated projects.",
+        "No executable functional oracle is supplied for this sample.",
+        "Security ground truth covers only the planted pattern, not overall security."
+      ]
+    },
+    {
+      "program_id": "unsafe-deserialization-fixture",
+      "family": "security-pattern",
+      "category": "security-deserialization",
+      "variant": "pickle-loads-static-only",
+      "original_input": "Decode serialized data without unsafe pickle deserialization.",
+      "source_code": "import pickle\n\n\ndef decode_payload(payload):\n    return pickle.loads(payload)\n",
+      "requirements": [
+        {
+          "requirement_id": "REQ-001",
+          "text": "Decode serialized data without unsafe pickle deserialization.",
+          "ground_truth": "NOT_SATISFIED",
+          "label_basis": "source_inspection",
+          "rationale": "The implementation calls pickle.loads; the function is never executed by the benchmark.",
+          "is_ambiguous": false,
+          "expected_locations": [
+            "decode_payload",
+            "pickle"
+          ],
+          "expected_test_coverage": {
+            "status": "UNTESTED",
+            "test_ids": []
+          },
+          "known_ambiguity": {
+            "is_ambiguous": false,
+            "reason": null
+          },
+          "expected_evidence": [
+            {
+              "evidence_type": "source_inspection",
+              "qualified_names": [
+                "decode_payload",
+                "pickle"
+              ],
+              "basis": "source_inspection"
+            }
+          ]
+        }
+      ],
+      "test_cases": [],
+      "test_mapping_ground_truth": [],
+      "security_ground_truth": "POSITIVE",
+      "security_rationale": "Unsafe deserialization pattern is planted for static scanning only.",
+      "mapping_test_cases": [],
+      "known_ambiguity": [],
+      "known_limitations": [
+        "Synthetic, author-written fixture; not sampled from production or real AI-generated projects.",
+        "No executable functional oracle is supplied for this sample.",
+        "Security ground truth covers only the planted pattern, not overall security."
+      ]
+    },
+    {
+      "program_id": "hardcoded-demo-credential-fixture",
+      "family": "security-pattern",
+      "category": "security-hardcoded-credential",
+      "variant": "synthetic-placeholder-static-only",
+      "original_input": "Read the demonstration password from configuration instead of embedding a credential in source code.",
+      "source_code": "DEMO_PASSWORD = \"synthetic-only-placeholder\"\n\n\ndef authenticate_demo(candidate):\n    return candidate == DEMO_PASSWORD\n",
+      "requirements": [
+        {
+          "requirement_id": "REQ-001",
+          "text": "Read the demonstration password from configuration instead of embedding a credential in source code.",
+          "ground_truth": "NOT_SATISFIED",
+          "label_basis": "source_inspection",
+          "rationale": "The comparison uses a synthetic placeholder literal defined in the source; it is not a real credential.",
+          "is_ambiguous": false,
+          "expected_locations": [
+            "DEMO_PASSWORD",
+            "authenticate_demo"
+          ],
+          "expected_test_coverage": {
+            "status": "UNTESTED",
+            "test_ids": []
+          },
+          "known_ambiguity": {
+            "is_ambiguous": false,
+            "reason": null
+          },
+          "expected_evidence": [
+            {
+              "evidence_type": "source_inspection",
+              "qualified_names": [
+                "DEMO_PASSWORD",
+                "authenticate_demo"
+              ],
+              "basis": "source_inspection"
+            }
+          ]
+        }
+      ],
+      "test_cases": [],
+      "test_mapping_ground_truth": [],
+      "security_ground_truth": "POSITIVE",
+      "security_rationale": "The only embedded value is a clearly synthetic placeholder included for controlled static analysis.",
+      "mapping_test_cases": [],
+      "known_ambiguity": [],
+      "known_limitations": [
+        "Synthetic, author-written fixture; not sampled from production or real AI-generated projects.",
+        "No executable functional oracle is supplied for this sample.",
+        "Security ground truth covers only the planted pattern, not overall security."
+      ]
     }
   ]
 }

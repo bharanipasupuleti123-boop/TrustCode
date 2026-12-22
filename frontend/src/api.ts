@@ -1,15 +1,26 @@
 import type {
   AnalyzerFinding,
+  ASTAnalysisResult,
+  CodeAnalysisResult,
   Evidence,
+  RequirementExtraction,
   ReportDocument,
+  TestRequirementMappingResult,
   VerificationResult,
 } from "./types";
 
 const configuredApiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
-const API_BASE_URL = (
+const configuredApiRoot = (
   configuredApiBaseUrl ||
   (import.meta.env.DEV ? "http://127.0.0.1:8000" : "")
 ).replace(/\/+$/, "");
+const API_ROOT_URL = configuredApiRoot.replace(/\/api\/v1$/i, "");
+const API_BASE_URL = configuredApiRoot.toLowerCase().endsWith("/api/v1")
+  ? configuredApiRoot
+  : configuredApiRoot
+    ? `${configuredApiRoot}/api/v1`
+    : "";
+const REQUEST_TIMEOUT_MS = 300_000;
 
 export interface VerifyPayload {
   project_name: string;
@@ -32,11 +43,10 @@ export interface VerifyPayload {
 }
 
 export interface HealthStatus {
-  status: string;
-  api: string;
-  pipeline: string;
+  backend_status: string;
+  application_name: string;
+  available_modules: string[];
   authentication_required: boolean;
-  sandbox_available: boolean;
   code_execution: {
     enabled: boolean;
     operational: boolean;
@@ -58,9 +68,14 @@ async function responseFor(path: string, init?: RequestInit): Promise<Response> 
     );
   }
   let response: Response;
+  const timeoutSignal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
+    const requestUrl = path.startsWith("/api/")
+      ? `${API_ROOT_URL}${path}`
+      : `${API_BASE_URL}${path}`;
+    response = await fetch(requestUrl, {
       ...init,
+      signal: init?.signal ?? timeoutSignal,
       headers: {
         Accept: "application/json",
         ...(init?.body ? { "Content-Type": "application/json" } : {}),
@@ -68,7 +83,15 @@ async function responseFor(path: string, init?: RequestInit): Promise<Response> 
         ...init?.headers,
       },
     });
-  } catch {
+  } catch (error: unknown) {
+    if (
+      (error instanceof DOMException && error.name === "TimeoutError") ||
+      timeoutSignal.aborted
+    ) {
+      throw new Error(
+        "The request exceeded the client time limit. Check whether the backend completed the run before retrying.",
+      );
+    }
     throw new Error(
       "TrustCode could not reach the analysis service. Check your connection or try again shortly.",
     );
@@ -181,9 +204,10 @@ function isAnalyzerFinding(value: unknown): value is AnalyzerFinding {
     (value.sub_requirement_id === undefined ||
       value.sub_requirement_id === null ||
       isString(value.sub_requirement_id)) &&
-    (value.confidence === undefined ||
+      (value.confidence === undefined ||
       value.confidence === null ||
-      isString(value.confidence)) &&
+      isString(value.confidence) ||
+      isFiniteNumber(value.confidence)) &&
     (value.rule_id === undefined || isString(value.rule_id)) &&
     (value.code_snippet === undefined || isNullableString(value.code_snippet)) &&
     (value.tool_finding === undefined || isRecord(value.tool_finding))
@@ -200,6 +224,86 @@ function isCodeLocation(value: unknown): boolean {
     isString(value.node_type) &&
     isString(value.name) &&
     isFiniteNumber(value.line)
+  );
+}
+
+function isExtractedRequirement(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isString(value.requirement_id) &&
+    isString(value.original_text) &&
+    isString(value.atomic_text) &&
+    ["HIGH", "MEDIUM", "LOW"].includes(String(value.priority)) &&
+    typeof value.is_ambiguous === "boolean" &&
+    isNullableString(value.ambiguity_reason) &&
+    isStringArray(value.keywords) &&
+    isFiniteNumber(value.index)
+  );
+}
+
+function isRequirementExtraction(value: unknown): value is RequirementExtraction {
+  return (
+    isRecord(value) &&
+    isString(value.original_input) &&
+    Array.isArray(value.requirements) &&
+    value.requirements.every(isExtractedRequirement) &&
+    isFiniteNumber(value.total_requirements) &&
+    value.total_requirements === value.requirements.length &&
+    isFiniteNumber(value.ambiguous_count) &&
+    isNullableString(value.error)
+  );
+}
+
+function isAstAnalysisResult(value: unknown): value is ASTAnalysisResult {
+  return (
+    isRecord(value) &&
+    isString(value.file_path) &&
+    typeof value.parsed === "boolean" &&
+    isNullableString(value.error) &&
+    Array.isArray(value.locations) &&
+    value.locations.every(isCodeLocation)
+  );
+}
+
+function isTestRequirementMappingResult(
+  value: unknown,
+): value is TestRequirementMappingResult {
+  return (
+    isRecord(value) &&
+    isFiniteNumber(value.total_requirements) &&
+    isFiniteNumber(value.total_test_cases) &&
+    Array.isArray(value.mappings) &&
+    value.mappings.every(
+      (item) =>
+        isRecord(item) &&
+        isString(item.test_id) &&
+        isStringArray(item.requirement_ids) &&
+        ["explicit", "inferred", "unmapped"].includes(String(item.mapping_type)) &&
+        isStringArray(item.matched_keywords) &&
+        isFiniteNumber(item.confidence),
+    ) &&
+    isRecord(value.requirements_to_tests) &&
+    Object.values(value.requirements_to_tests).every(isStringArray) &&
+    isRecord(value.tests_to_requirements) &&
+    Object.values(value.tests_to_requirements).every(isStringArray) &&
+    Array.isArray(value.coverage) &&
+    value.coverage.every(
+      (item) =>
+        isRecord(item) &&
+        isString(item.requirement_id) &&
+        isStringArray(item.test_ids) &&
+        isStringArray(item.explicit_test_ids) &&
+        isStringArray(item.inferred_candidate_test_ids) &&
+        ["explicit_reference", "candidate_only", "uncovered"].includes(
+          String(item.mapping_status),
+        ),
+    ) &&
+    isStringArray(value.explicitly_referenced_requirement_ids) &&
+    isStringArray(value.candidate_only_requirement_ids) &&
+    isStringArray(value.covered_requirement_ids) &&
+    isStringArray(value.uncovered_requirement_ids) &&
+    isFiniteNumber(value.coverage_ratio) &&
+    isFiniteNumber(value.coverage_percent)
   );
 }
 
@@ -225,6 +329,17 @@ function isRequirementMappingResult(value: unknown): boolean {
   );
 }
 
+function isCodeAnalysisResult(value: unknown): value is CodeAnalysisResult {
+  return (
+    isRecord(value) &&
+    isRequirementExtraction(value.extraction) &&
+    isAstAnalysisResult(value.ast_analysis) &&
+    isRequirementMappingResult(value.requirement_mappings) &&
+    Array.isArray(value.requirements_without_code_mappings) &&
+    value.requirements_without_code_mappings.every(isExtractedRequirement)
+  );
+}
+
 function isAnalyzerSummary(value: unknown): boolean {
   if (!isRecord(value) || !isString(value.status)) return false;
   const countFields = [
@@ -237,6 +352,12 @@ function isAnalyzerSummary(value: unknown): boolean {
     "mapping_count",
     "unmapped_requirement_count",
     "location_count",
+    "test_case_count",
+    "explicitly_covered_requirement_count",
+    "candidate_covered_requirement_count",
+    "uncovered_requirement_count",
+    "coverage_percent",
+    "mapped_test_count",
   ];
   return (
     countFields.every(
@@ -256,6 +377,17 @@ function isVerificationResult(value: unknown): value is VerificationResult {
     !isString(value.report_id) ||
     !isString(value.status) ||
     !isString(value.project_name) ||
+    !isRequirementExtraction(value.extraction) ||
+    !isAstAnalysisResult(value.ast_analysis) ||
+    !Array.isArray(value.requirements_without_code_mappings) ||
+    !value.requirements_without_code_mappings.every(isExtractedRequirement) ||
+    !isTestRequirementMappingResult(value.test_mappings) ||
+    !Array.isArray(value.test_coverage) ||
+    !isTestRequirementMappingResult({
+      ...value.test_mappings,
+      coverage: value.test_coverage,
+    }) ||
+    !isReportDocument(value.report) ||
     !isRecord(value.analyzer_summaries) ||
     !isRecord(value.raw_analyzer_results) ||
     !isRecord(value.raw_analyzer_results.security) ||
@@ -282,7 +414,7 @@ function isVerificationResult(value: unknown): value is VerificationResult {
   const security = raw.security;
   if (!isRecord(security)) return false;
   return (
-    ["functional", "static", "security", "mapping"].every((key) =>
+    ["functional", "static", "security", "mapping", "test_mapping"].every((key) =>
       isAnalyzerSummary(summaries[key]),
     ) &&
     Array.isArray(raw.functional) &&
@@ -345,11 +477,10 @@ function isVerificationResult(value: unknown): value is VerificationResult {
 function isHealthStatus(value: unknown): value is HealthStatus {
   return (
     isRecord(value) &&
-    isString(value.status) &&
-    isString(value.api) &&
-    isString(value.pipeline) &&
+    isString(value.backend_status) &&
+    isString(value.application_name) &&
+    isStringArray(value.available_modules) &&
     typeof value.authentication_required === "boolean" &&
-    typeof value.sandbox_available === "boolean" &&
     isRecord(value.code_execution) &&
     typeof value.code_execution.enabled === "boolean" &&
     typeof value.code_execution.operational === "boolean" &&
@@ -470,16 +601,33 @@ function parseResponse<T>(
 
 export const api = {
   baseUrl: API_BASE_URL,
+  rootUrl: API_ROOT_URL,
 
   setAccessToken: (token: string | null) => {
     accessToken = token?.trim() || null;
   },
 
   health: async () =>
-    parseResponse(await request("/api/health"), "health", isHealthStatus),
+    parseResponse(await request("/health"), "health", isHealthStatus),
+
+  extractRequirements: (requirements: string) =>
+    request("/requirements/extract", {
+      method: "POST",
+      body: JSON.stringify({ requirements }),
+    }).then((value) =>
+      parseResponse(value, "requirement extraction", isRequirementExtraction),
+    ),
+
+  analyzeCode: (payload: { requirements: string; source_code: string }) =>
+    request("/analyze", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }).then((value) =>
+      parseResponse(value, "code analysis", isCodeAnalysisResult),
+    ),
 
   analyze: (payload: VerifyPayload) =>
-    request("/api/analyze", {
+    request("/verify", {
       method: "POST",
       body: JSON.stringify(payload),
     }).then((value) =>

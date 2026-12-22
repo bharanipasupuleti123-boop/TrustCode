@@ -41,6 +41,15 @@ def _sandbox_runtime() -> tuple[str | None, str | None, str]:
     if sys.platform != "linux":
         return None, None, "OS-isolated execution is supported only on Linux."
 
+    # Bubblewrap maps its user namespace to the caller. A host-root service
+    # would therefore give the worker an identity backed by host UID 0.
+    if os.geteuid() == 0:
+        return (
+            None,
+            None,
+            "OS-isolated execution is disabled when the API runs as host root.",
+        )
+
     bubblewrap = shutil.which("bwrap")
     if bubblewrap is None:
         return None, None, "Bubblewrap is required for OS-isolated test execution."
@@ -135,11 +144,14 @@ def _probe_sandbox(bubblewrap: str, python_executable: str) -> bool:
 
 def execution_sandbox_status() -> dict[str, Any]:
     """Report only whether the required isolated worker can start on this host."""
-    bubblewrap, python_executable, _ = _sandbox_runtime()
+    bubblewrap, python_executable, runtime_reason = _sandbox_runtime()
     enabled = (
         bubblewrap is not None
         and python_executable is not None
         and _probe_sandbox(bubblewrap, python_executable)
+    )
+    reason = None if enabled else runtime_reason or (
+        "The Bubblewrap isolation probe failed; submitted tests will not run."
     )
     return {
         "enabled": enabled,
@@ -149,14 +161,7 @@ def execution_sandbox_status() -> dict[str, Any]:
             if enabled
             else "disabled-no-supported-sandbox"
         ),
-        "reason": (
-            None
-            if enabled
-            else (
-                "Isolated code execution is unavailable on this service; "
-                "submitted tests will be marked NOT_RUN."
-            )
-        ),
+        "reason": reason,
     }
 
 

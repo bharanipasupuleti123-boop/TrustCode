@@ -402,6 +402,266 @@ class VerificationPipelineTests(unittest.TestCase):
             )
 
 
+class NonSandboxPipelineDiagnosticsTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        self.root = Path(self.temp_dir.name)
+        self.source = self.root / "submission.py"
+        self.source.write_text(
+            "def sort_orders(values):\n"
+            "    return sorted(values, reverse=True)\n",
+            encoding="utf-8",
+        )
+        self.requirements = [
+            {
+                "requirement_id": "REQ-1",
+                "description": "Sort values in descending order.",
+            },
+        ]
+        self.config = {
+            "report_dir": str(self.root / "reports"),
+            "security_timeout": 1.0,
+            "project_id": "diagnostic-test",
+        }
+
+    @staticmethod
+    def no_findings_security(source_file: Path, **kwargs: object) -> dict[str, object]:
+        return {
+            "status": "COMPLETED",
+            "finding_status": "NO_FINDINGS",
+            "source_tool": "Bandit",
+            "source_tool_version": "test-version",
+            "file": str(source_file),
+            "findings": [],
+            "error_message": None,
+            "warnings": [],
+        }
+
+    def _test_result(self, test_id: str, status: str) -> dict[str, object]:
+        return {
+            "test_id": test_id,
+            "requirement_id": "REQ-1",
+            "status": status,
+            "expected_output": [5, 2, 1],
+            "actual_output": None if status == "NOT_RUN" else [5, 2, 1],
+            "error_message": "Sandbox unavailable." if status == "NOT_RUN" else None,
+            "execution_duration_seconds": 0.0,
+            "source_file": str(self.source),
+            "run_id": "RUN-DIAGNOSTIC",
+            "function": "sort_orders",
+            "expected_behavior_valid": None,
+            "sub_requirement_id": None,
+        }
+
+    def test_all_not_run_cases_remain_unknown_and_report_explicit_counts(self) -> None:
+        cases = [
+            {
+                "test_id": "TEST-1",
+                "requirement_id": "REQ-1",
+                "function": "sort_orders",
+                "args": [[2, 5, 1]],
+                "expected": [5, 2, 1],
+            },
+            {
+                "test_id": "TEST-2",
+                "requirement_id": "REQ-1",
+                "function": "sort_orders",
+                "args": [[1, 3]],
+                "expected": [3, 1],
+            },
+        ]
+        with (
+            patch(
+                "backend.verification.pipeline.test_runner.run_tests",
+                return_value=[
+                    self._test_result("TEST-1", "NOT_RUN"),
+                    self._test_result("TEST-2", "NOT_RUN"),
+                ],
+            ),
+            patch(
+                "backend.verification.pipeline.static_analyzer.analyze_source",
+                return_value=[],
+            ),
+            patch(
+                "backend.verification.pipeline.security_analyzer.analyze_source",
+                side_effect=self.no_findings_security,
+            ),
+        ):
+            result = run_pipeline(
+                self.source,
+                self.requirements,
+                cases,
+                "RUN-NOT-RUN-DIAGNOSTICS",
+                self.config,
+            )
+
+        self.assertEqual(
+            result["requirement_assessments"][0]["status"],
+            "UNKNOWN",
+        )
+        self.assertEqual(
+            result["analyzer_summaries"]["evidence_normalization"]["status"],
+            "COMPLETED",
+        )
+        self.assertEqual(
+            result["analyzer_summaries"]["evidence_fusion"]["status"],
+            "COMPLETED",
+        )
+        report = json.loads(
+            Path(result["json_report_path"]).read_text(encoding="utf-8"),
+        )
+        requirement = report["requirements"][0]
+        diagnostics = requirement["verification_diagnostics"]
+        self.assertEqual(diagnostics["functional_test_count"], 2)
+        self.assertEqual(diagnostics["not_run_test_count"], 2)
+        self.assertEqual(diagnostics["associated_evidence_count"], 2)
+        self.assertEqual(
+            diagnostics["evidence_relationship_counts"]["INSUFFICIENT"],
+            2,
+        )
+        self.assertEqual(diagnostics["code_mapping"]["status"], "CANDIDATE")
+        self.assertEqual(report["analysis_summary"]["requirements_with_evidence"], 1)
+        self.assertEqual(report["analysis_summary"]["requirements_with_usable_evidence"], 0)
+        self.assertEqual(
+            report["analysis_summary"]["requirements_with_only_insufficient_evidence"],
+            1,
+        )
+        html_report = Path(result["html_report_path"]).read_text(encoding="utf-8")
+        self.assertIn("0 passed, 0 failed, 2 not run", html_report)
+
+    def test_fusion_failure_is_component_scoped_and_does_not_hide_normalized_evidence(self) -> None:
+        passing = self._test_result("TEST-PASS", "PASSED")
+        passing["actual_output"] = [5, 2, 1]
+        passing["expected_output"] = [5, 2, 1]
+        with (
+            patch(
+                "backend.verification.pipeline.test_runner.run_tests",
+                return_value=[passing],
+            ),
+            patch(
+                "backend.verification.pipeline.static_analyzer.analyze_source",
+                return_value=[],
+            ),
+            patch(
+                "backend.verification.pipeline.security_analyzer.analyze_source",
+                side_effect=self.no_findings_security,
+            ),
+            patch(
+                "backend.verification.pipeline.assess_requirements",
+                side_effect=RuntimeError("private /path/demo.py secret-value"),
+            ),
+        ):
+            result = run_pipeline(
+                self.source,
+                self.requirements,
+                [
+                    {
+                        "test_id": "TEST-PASS",
+                        "requirement_id": "REQ-1",
+                        "function": "sort_orders",
+                        "args": [[2, 5, 1]],
+                        "expected": [5, 2, 1],
+                    },
+                ],
+                "RUN-FUSION-ERROR",
+                self.config,
+            )
+
+        self.assertEqual(len(result["normalized_evidence"]), 1)
+        self.assertEqual(
+            result["normalized_evidence"][0]["relationship"],
+            "SUPPORTS",
+        )
+        self.assertEqual(
+            result["analyzer_summaries"]["evidence_fusion"]["status"],
+            "FAILED",
+        )
+        self.assertEqual(
+            result["analyzer_summaries"]["evidence_fusion"]["error_type"],
+            "RuntimeError",
+        )
+        self.assertNotIn("secret-value", str(result["errors"]))
+        report = json.loads(
+            Path(result["json_report_path"]).read_text(encoding="utf-8"),
+        )
+        self.assertEqual(
+            report["analyzer_statuses"]["evidence_fusion"]["status"],
+            "FAILED",
+        )
+        self.assertEqual(
+            report["analysis_summary"]["analysis_status"],
+            "COMPLETED_WITH_ERRORS",
+        )
+
+    def test_security_timeout_is_visible_without_erasing_functional_support(self) -> None:
+        passing = self._test_result("TEST-PASS", "PASSED")
+        timeout_result = {
+            "status": "TIMEOUT",
+            "finding_status": "NOT_AVAILABLE",
+            "source_tool": "Bandit",
+            "source_tool_version": "test-version",
+            "file": str(self.source),
+            "findings": [],
+            "error_message": "Bandit version check exceeded its timeout.",
+            "warnings": [],
+        }
+        with (
+            patch(
+                "backend.verification.pipeline.test_runner.run_tests",
+                return_value=[passing],
+            ),
+            patch(
+                "backend.verification.pipeline.static_analyzer.analyze_source",
+                return_value=[],
+            ),
+            patch(
+                "backend.verification.pipeline.security_analyzer.analyze_source",
+                return_value=timeout_result,
+            ),
+        ):
+            result = run_pipeline(
+                self.source,
+                self.requirements,
+                [
+                    {
+                        "test_id": "TEST-PASS",
+                        "requirement_id": "REQ-1",
+                        "function": "sort_orders",
+                        "args": [[2, 5, 1]],
+                        "expected": [5, 2, 1],
+                    },
+                ],
+                "RUN-SECURITY-TIMEOUT",
+                self.config,
+            )
+
+        self.assertEqual(
+            result["analyzer_summaries"]["security"]["status"],
+            "TIMEOUT",
+        )
+        self.assertEqual(
+            result["analyzer_summaries"]["evidence_fusion"]["status"],
+            "COMPLETED",
+        )
+        self.assertEqual(
+            result["requirement_assessments"][0]["status"],
+            "SATISFIED",
+        )
+        self.assertTrue(any("Bandit version check" in error for error in result["errors"]))
+        report = json.loads(
+            Path(result["json_report_path"]).read_text(encoding="utf-8"),
+        )
+        self.assertEqual(
+            report["analysis_summary"]["analysis_status"],
+            "COMPLETED_WITH_ERRORS",
+        )
+        self.assertIn(
+            {"analyzer": "security", "status": "TIMEOUT"},
+            report["unknown_or_incomplete_evidence"]["incomplete_analyzers"],
+        )
+
+
 class RequirementModelIntegrationTests(unittest.TestCase):
     def test_pipeline_normalizes_person1_extraction_result(self) -> None:
         extraction = extract_requirements("Validate the email address.")

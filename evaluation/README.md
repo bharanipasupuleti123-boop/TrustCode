@@ -44,8 +44,18 @@ normalizer, and evidence fusion. It stores:
 - `evaluation/results/benchmark-metrics.csv`: one row per configuration.
 - `evaluation/results/benchmark-report.md`: metric tables, confusion
   matrices, analyzer status, and limitations.
-- `evaluation/results/benchmark-chart.svg`: self-contained SVG chart.
-- `evaluation/results/benchmark-report.html`: standalone report with the chart.
+- `evaluation/results/benchmark-stage-metrics.csv`: extraction, mapping, and
+  runtime metrics in long form.
+- `evaluation/results/benchmark-chart.svg` and
+  `evaluation/results/benchmark-stage-chart.svg`: self-contained SVG charts.
+- `evaluation/results/benchmark-runtime-chart.svg`: measured average runtime
+  by pipeline stage.
+- `evaluation/results/benchmark-status-chart.svg`: ground-truth and full-pipeline
+  verdict distributions.
+- `evaluation/results/benchmark-confusion-matrix.svg`: D_combined confusion
+  counts by verdict class.
+- `evaluation/results/benchmark-report.html`: standalone report with both
+  metric charts, runtime chart, status distribution, and confusion matrix.
 
 The runner records the active Git revision and whether the working tree is
 dirty. Preserve the dataset SHA-256, Python and Bandit versions, command-line
@@ -56,20 +66,37 @@ The benchmark uses no random sampling or network access.
 ## Dataset and labeling
 
 `dataset/benchmark.json` is versioned synthetic source authored for this
-project. It contains **12 program variants and 13 requirement instances**,
-including correct and intentionally defective code, a two-scope partial
-implementation, an omitted feature, an unmapped-but-correct implementation,
-a misleading code-name match, an underspecified requirement, a runtime error,
-and a paired unsafe/safe literal parser.
+project. It currently contains **25 program variants and 30 requirement
+instances** across input validation, password hashing, arithmetic, file
+handling, data processing, authentication, partial and incorrect
+implementations, missing behavior, ambiguity, and planted security patterns.
+The set includes a two-scope partial implementation, an omitted feature, an
+unmapped-but-correct implementation, a misleading code-name match, an
+underspecified requirement, a runtime error, a paired unsafe/safe literal
+parser, and static-only subprocess, pickle, and synthetic credential fixtures.
+The security fixtures are never executed. File handling has source-inspection
+ground truth because the current functional runner does not provide a file
+fixture interface.
 
-Ground truth is explicit per requirement and includes a `label_basis` and
-rationale. Oracle-backed labels use deterministic expected outputs and valid
-test inputs. Partial labels require declared sub-scopes and tests for each
-scope. Some missing-feature labels use source inspection because no test is
-provided; these are inherently more judgment-dependent and must not be
-presented as independently validated. The `UNKNOWN` example is deliberately
-underspecified and has no oracle. Labels were curated for this benchmark and
-have not been independently adjudicated.
+Ground truth is explicit per requirement and includes the original input,
+expected atomic text, unique requirement ID, ambiguity label, candidate
+qualified code locations, expected functional test IDs, relevant expected
+evidence, verdict, label basis, and rationale. Samples include known ambiguity
+and limitation notes. Test mapping labels are stored as expected
+test-ID-to-requirement-ID links. Oracle-backed
+verdicts use deterministic expected outputs and valid test inputs. Some
+missing-feature labels use source inspection without a test; they are more
+judgment-dependent and must not be presented as independently validated.
+Labels were manually reviewed against each synthetic source and oracle, but
+have not been independently adjudicated. The `UNKNOWN` cases are deliberately
+underspecified and have no oracle.
+
+Extraction matching is deterministic one-to-one greedy matching by token-set
+Jaccard similarity with a 0.5 threshold. Near-threshold pairs are written to
+raw JSON for human review. This is a screening rule, not a semantic oracle.
+Candidate code mappings are scored as `(requirement_id, qualified_name)` pairs
+against manually annotated locations. Test links and untested-requirement
+identification are scored separately from test pass/fail outcomes.
 
 The security subset is only a planted-pattern check: `eval` is the positive
 case and `ast.literal_eval` is its negative control. The security label says
@@ -88,8 +115,11 @@ resolution rules instead of silently changing labels.
 |---|---|---|
 | A | Functional tests | TrustCode test results normalized and fused without mapping, static, or security evidence. |
 | B | AST/code mapping | Reports keyword-matched code locations. Since mapping is navigation metadata, verdicts remain `UNKNOWN`; mapping coverage is reported separately. |
+| C1 | Static analysis only | TrustCode static observations normalized and fused alone; they are not treated as functional proof. |
+| C2 | Security analysis only | Bandit observations normalized and fused alone; findings are not treated as requirement-level proof. |
 | C | Static AST observations and Bandit | Observations are normalized and fused. They do not have a requirement-level proof mapping, so they cannot establish functional verdicts. The planted security pattern also has a separate program-level detector metric. |
 | D | Full combined pipeline | Actual `run_pipeline` result, including functional, static, security, and mapping stages. |
+| E | No-fusion test baseline | Direct classification from explicit functional test outcomes without `assess_requirements`; `NOT_RUN`, errors, or timeouts remain `UNKNOWN`. This is a transparent test-only baseline, not a same-source ablation of every evidence type. |
 
 The ablations remove functional testing, mapping, static analysis, and security
 analysis one at a time from D. Mapping removal is expected to leave verdicts
@@ -97,7 +127,10 @@ unchanged in the current architecture because mappings do not enter evidence
 fusion; this is a measured architectural property, not a bug in the benchmark.
 Static/security removal may also leave verdicts unchanged because those
 observations are deliberately not promoted to requirement support or
-contradiction.
+contradiction. The no-fusion baseline uses direct test outcomes because the
+current architecture does not offer a public switch that bypasses fusion while
+retaining every evidence source. It must not be interpreted as a controlled
+same-input ablation of all sources.
 
 ## Metrics and label mapping
 
@@ -108,6 +141,7 @@ The four labels are kept distinct and ordered as
 - Precision, recall, and F1 are reported per class using one-vs-rest counts;
   macro values are the arithmetic mean across all four classes. Undefined
   per-class precision or recall is set to zero for the macro calculation.
+  Weighted F1 averages per-class F1 by ground-truth support.
 - False-positive and false-negative rates are reported per class in JSON and
   macro-averaged across the four classes; undefined per-class rates contribute
   zero to the macro average.
@@ -125,17 +159,33 @@ The four labels are kept distinct and ordered as
 - The security subset reports binary precision, recall, F1, accuracy, and
   false-positive/negative rates only for cases whose Bandit analysis completed.
   Analyzer-unavailable cases are listed as excluded, not counted as negative.
+- False-assurance rate is the number of ground-truth non-`SATISFIED`
+  requirements predicted `SATISFIED`, divided by the count of all
+  ground-truth non-`SATISFIED` requirements. Both counts are emitted with the
+  rate.
+- Runtime reports per-program average and median for extraction, code mapping,
+  test mapping, functional analyzer, static analysis, security analysis,
+  remaining pipeline work, summed worker test time, and total work. p95 is
+  omitted below 20 programs. `tracemalloc` reports runner Python allocations;
+  it excludes worker and operating-system memory.
 
-The metric implementation is dependency-free in `metrics.py`. The benchmark is
-too small for reliable estimates, confidence intervals, or statistical
-significance testing. Do not claim that TrustCode is superior based on these
-results.
+The metric implementation is dependency-free in `metrics.py` and
+`intelligence.py`. The harness writes machine-readable JSON and CSV, Markdown
+and HTML reports, and SVG charts without adding a charting dependency. The
+benchmark is small and synthetic, so its estimates are not reliable for broad
+claims; it does not support confidence intervals or statistical significance
+claims. Do not claim that TrustCode is superior based on these results.
 
 ## Human evaluation proposal
 
 See [HUMAN_STUDY.md](HUMAN_STUDY.md) for a small, consent-based pilot protocol.
 No participant data or human-evaluation results are included in this
 repository.
+
+Use [EXPLANATION_CHECKLIST.md](EXPLANATION_CHECKLIST.md) to manually review
+whether explanations are grounded in evidence IDs, source locations,
+contradictions, missing evidence, and the documented fusion rules. The
+repository contains no completed human explanation-review results.
 
 ## Safety and limitations
 

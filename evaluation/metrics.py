@@ -124,6 +124,9 @@ def calculate_verdict_metrics(
     satisfied_precision = _ratio(true_positive, true_positive + false_positive)
     satisfied_recall = _ratio(true_positive, true_positive + false_negative)
     classified = sum(prediction != "UNKNOWN" for prediction in predictions)
+    false_assurance_denominator = sum(
+        label != satisfied for label in ground_truth
+    )
 
     return {
         "sample_count": total,
@@ -141,6 +144,13 @@ def calculate_verdict_metrics(
         ),
         "macro_f1": round(
             sum(value["f1"] for value in per_class.values()) / len(VERDICT_LABELS),
+            4,
+        ),
+        "weighted_f1": round(
+            sum(
+                value["f1"] * value["support"]
+                for value in per_class.values()
+            ) / total,
             4,
         ),
         "macro_false_positive_rate": round(
@@ -166,6 +176,14 @@ def calculate_verdict_metrics(
             "false_positive": false_positive,
             "true_negative": true_negative,
             "false_negative": false_negative,
+        },
+        "false_assurance": {
+            "denominator_definition": (
+                "Ground-truth requirements whose status is not SATISFIED."
+            ),
+            "denominator_count": false_assurance_denominator,
+            "incorrectly_declared_satisfied_count": false_positive,
+            "rate": _ratio(false_positive, false_assurance_denominator),
         },
         "classification_coverage": _ratio(classified, total),
         "evidence_coverage": _ratio(evidence_coverage_count, total),

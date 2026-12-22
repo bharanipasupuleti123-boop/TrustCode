@@ -21,11 +21,11 @@ import {
   PageHeading,
   Panel,
   StatusBadge,
-  statusCounts,
 } from "../components";
 import { api } from "../api";
 import type {
   AnalyzerFinding,
+  ExtractedRequirement,
   Evidence,
   RequirementAssessment,
   TestResult,
@@ -62,10 +62,13 @@ export function ResultsPage({
   }
 
   const requirements = result.requirement_assessments ?? [];
-  const counts = statusCounts(requirements.map((item) => item.status));
-  const assessedRequirementCount = requirements.filter(
-    (item) => item.status !== "UNKNOWN",
-  ).length;
+  const counts = result.report.verdict_distribution ?? {
+    SATISFIED: 0,
+    PARTIALLY_SATISFIED: 0,
+    NOT_SATISFIED: 0,
+    UNKNOWN: 0,
+  };
+  const assessedRequirementCount = result.report.known_requirement_count ?? 0;
   const tests = result.raw_analyzer_results?.functional ?? [];
   const testCounts = {
     passed: tests.filter((test) => test.status === "PASSED").length,
@@ -85,6 +88,9 @@ export function ResultsPage({
   const staticFindings = result.raw_analyzer_results?.static ?? [];
   const mapping = result.requirement_mappings;
   const mappingSummary = result.analyzer_summaries.mapping;
+  const testMappingSummary = result.analyzer_summaries.test_mapping;
+  const evidenceCoverage = result.report.requirement_coverage?.evidence_coverage_percent;
+  const contradictionCount = result.report.contradictory_finding_count ?? 0;
   const missingEvidence = requirements.filter(
     (item) => item.status === "UNKNOWN" || item.evidence_gaps.length > 0,
   );
@@ -129,12 +135,13 @@ export function ResultsPage({
             <small>{trustScoreDetail}</small>
           </div>
         </div>
-        <ResultMetric label="Requirements" value={requirements.length} detail={`${counts.partial} partial · ${counts.notSatisfied} unmet · ${counts.unknown} unknown`} icon={<FileText size={18} />} />
+        <ResultMetric label="Requirements" value={requirements.length} detail={`${counts.SATISFIED} satisfied · ${counts.PARTIALLY_SATISFIED} partial · ${counts.NOT_SATISFIED} unmet · ${counts.UNKNOWN} unknown`} icon={<FileText size={18} />} />
         <ResultMetric label="Functional tests" value={tests.length} detail={`${testCounts.passed} passed · ${testCounts.failed} failed · ${testCounts.errors} errors · ${testCounts.notRun} not run`} icon={<CheckCircle2 size={18} />} />
         <ResultMetric label="Analyzer findings" value={securityFindings.length + staticFindings.length} detail={`${securityFindings.length} security · ${staticFindings.length} static`} icon={<ShieldAlert size={18} />} />
       </section>
       <p className="trust-score-note">
         {result.trust_score_note ?? "Score method: satisfied = 100, partly satisfied = 50, and not satisfied = 0. Unverified requirements are excluded; N/A means no requirement had a conclusive outcome."}
+        {" "}Evidence coverage: {evidenceCoverage == null ? "N/A" : `${evidenceCoverage}%`} · Contradictory findings: {contradictionCount}.
       </p>
 
       <Panel
@@ -182,6 +189,82 @@ export function ResultsPage({
         )}
       </Panel>
 
+      <Panel
+        title="Detected Python structure"
+        description="AST locations describe parsed source structure. They are navigation context, not evidence that a requirement is implemented."
+        action={<span className="count-pill">{result.ast_analysis.locations.length} locations</span>}
+      >
+        {!result.ast_analysis.parsed ? (
+          <EmptyState
+            icon={<AlertTriangle size={20} />}
+            title="Python source could not be parsed"
+            description={result.ast_analysis.error ?? "The AST analyzer returned no parse details."}
+          />
+        ) : result.ast_analysis.locations.length === 0 ? (
+          <EmptyState
+            icon={<FileCode2 size={20} />}
+            title="No structural locations found"
+            description="The source parsed, but the analyzer did not return functions, classes, imports, or assignments."
+          />
+        ) : (
+          <div className="mapping-locations">
+            {result.ast_analysis.locations.map((location, index) => (
+              <span key={`${location.node_type}-${location.qualified_name || location.name}-${location.line}-${index}`}>
+                <FileCode2 size={13} /> {location.node_type} {location.qualified_name || location.name}
+                {` · line ${location.line}`}{location.end_line ? `–${location.end_line}` : ""}
+              </span>
+            ))}
+          </div>
+        )}
+      </Panel>
+
+      <Panel
+        title="Test-to-requirement mapping and coverage"
+        description="Explicit links come from supplied requirement IDs. Keyword-based inferred links are candidates only and do not count as verification evidence."
+        action={<span className="count-pill">{result.test_mappings.total_test_cases} tests</span>}
+      >
+        <p className="mapping-footnote">
+          {testMappingSummary?.explicitly_covered_requirement_count ?? result.test_mappings.explicitly_referenced_requirement_ids.length} explicitly mapped · {testMappingSummary?.candidate_covered_requirement_count ?? result.test_mappings.candidate_only_requirement_ids.length} candidate only · {testMappingSummary?.uncovered_requirement_count ?? result.test_mappings.uncovered_requirement_ids.length} without test mapping · {result.test_mappings.coverage_percent}% candidate coverage
+        </p>
+        {result.test_coverage.length === 0 ? (
+          <EmptyState
+            icon={<CircleHelp size={20} />}
+            title="No requirement coverage records"
+            description="The test mapper returned no per-requirement coverage data."
+          />
+        ) : (
+          <div className="compact-list">
+            {result.test_coverage.map((coverage) => (
+              <div className="analyzer-row" key={coverage.requirement_id}>
+                <div className="analyzer-icon"><CheckCircle2 size={16} /></div>
+                <div className="analyzer-copy">
+                  <strong>{coverage.requirement_id}</strong>
+                  <span>{coverage.test_ids.length ? coverage.test_ids.join(", ") : "No linked test cases"}</span>
+                </div>
+                <StatusBadge status={coverage.mapping_status} small />
+              </div>
+            ))}
+          </div>
+        )}
+        <h3 className="coverage-subheading">Individual test mappings</h3>
+        {result.test_mappings.mappings.length === 0 ? (
+          <p className="field-hint">No test mappings were returned for this run.</p>
+        ) : (
+          <div className="compact-list">
+            {result.test_mappings.mappings.map((item) => (
+              <div className="analyzer-row" key={item.test_id}>
+                <div className="analyzer-icon"><CheckCircle2 size={16} /></div>
+                <div className="analyzer-copy">
+                  <strong>{item.test_id}</strong>
+                  <span>{item.requirement_ids.length ? item.requirement_ids.join(", ") : "No requirement association"}{item.matched_keywords.length ? ` · matched ${item.matched_keywords.join(", ")}` : ""}</span>
+                </div>
+                <span className="mapping-type-pill">{item.mapping_type} · {Math.round(item.confidence * 100)}%</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
+
       <div className="results-grid">
         <Panel
           title="Requirement status"
@@ -197,7 +280,14 @@ export function ResultsPage({
                 <thead><tr><th>Requirement</th><th>Status</th><th>Evidence</th><th aria-label="Open details" /></tr></thead>
                 <tbody>
                   {requirements.map((item) => (
-                    <RequirementRow key={item.requirement_id} requirement={item} analysisId={result.analysis_id} />
+                    <RequirementRow
+                      key={item.requirement_id}
+                      requirement={item}
+                      extracted={result.extraction.requirements.find(
+                        (candidate) => candidate.requirement_id === item.requirement_id,
+                      )}
+                      analysisId={result.analysis_id}
+                    />
                   ))}
                 </tbody>
               </table>
@@ -302,9 +392,11 @@ function ResultMetric({
 
 function RequirementRow({
   requirement,
+  extracted,
   analysisId,
 }: {
   requirement: RequirementAssessment;
+  extracted?: ExtractedRequirement;
   analysisId: string;
 }) {
   const evidenceCount =
@@ -314,7 +406,7 @@ function RequirementRow({
     requirement.insufficient_evidence_ids.length;
   return (
     <tr>
-      <td><Link className="requirement-link" to={`/results/${analysisId}/requirements/${encodeURIComponent(requirement.requirement_id)}`}><strong>{requirement.requirement_id}</strong><span>{requirement.description || "No description supplied"}</span></Link></td>
+      <td><Link className="requirement-link" to={`/results/${analysisId}/requirements/${encodeURIComponent(requirement.requirement_id)}`}><strong>{requirement.requirement_id}</strong><span>{extracted?.atomic_text ?? requirement.description ?? "No description supplied"}</span>{extracted && <small title={extracted.original_text}>Original: {extracted.original_text}</small>}{extracted?.is_ambiguous && <small className="warning-copy">Ambiguity: {extracted.ambiguity_reason ?? "Review acceptance criteria."}</small>}</Link></td>
       <td><StatusBadge status={requirement.status} small /></td>
       <td><span className="evidence-count">{evidenceCount} record{evidenceCount === 1 ? "" : "s"}</span></td>
       <td><Link className="table-arrow" to={`/results/${analysisId}/requirements/${encodeURIComponent(requirement.requirement_id)}`} aria-label={`View ${requirement.requirement_id} details`}><ArrowRight size={16} /></Link></td>

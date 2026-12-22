@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import html
 import json
+import math
 from collections.abc import Iterable, Mapping
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -344,6 +345,8 @@ def _requirement_report(
     requirement: Mapping[str, Any],
     assessment: Mapping[str, Any] | None,
     evidence_records: list[Mapping[str, Any]],
+    mapping_record: Mapping[str, Any] | None,
+    mapping_analysis: Mapping[str, Any] | None,
 ) -> dict[str, Any]:
     requirement_id = _text(requirement.get("requirement_id"))
     if requirement_id is None:
@@ -400,6 +403,97 @@ def _requirement_report(
                 relationship,
             ))
 
+    functional_results = categories.get("functional_test_results", [])
+    status_aliases = {
+        "PASS": "PASSED",
+        "FAIL": "FAILED",
+        "NOT_EXECUTED": "NOT_RUN",
+    }
+    test_status_counts = {
+        status: 0
+        for status in ("PASSED", "FAILED", "ERROR", "TIMEOUT", "NOT_RUN", "UNKNOWN")
+    }
+    for test_result in functional_results:
+        raw_status = _text(test_result.get("test_status"))
+        status_key = raw_status.upper() if raw_status is not None else "UNKNOWN"
+        status_key = status_aliases.get(status_key, status_key)
+        if status_key not in test_status_counts:
+            status_key = "UNKNOWN"
+        test_status_counts[status_key] += 1
+
+    relationship_counts = {
+        relationship: len(relationship_evidence[field])
+        for relationship, field in _RELATIONSHIP_FIELDS.items()
+    }
+    if mapping_analysis is None:
+        mapping_status = "NOT_REPORTED"
+    elif mapping_analysis.get("parsed") is not True:
+        mapping_status = "ANALYSIS_FAILED"
+    elif mapping_record is None or not isinstance(mapping_record.get("locations"), list) or not mapping_record["locations"]:
+        mapping_status = "UNMAPPED"
+    else:
+        mapping_status = "CANDIDATE"
+
+    raw_locations = mapping_record.get("locations", []) if mapping_record else []
+    mapping_locations = [
+        {
+            "node_type": _text(location.get("node_type")),
+            "name": _text(location.get("name")),
+            "qualified_name": _text(location.get("qualified_name")),
+            "file_path": _text(location.get("file_path")),
+            "line": (
+                location.get("line")
+                if isinstance(location.get("line"), int)
+                and not isinstance(location.get("line"), bool)
+                else None
+            ),
+            "end_line": (
+                location.get("end_line")
+                if isinstance(location.get("end_line"), int)
+                and not isinstance(location.get("end_line"), bool)
+                else None
+            ),
+        }
+        for location in raw_locations
+        if isinstance(location, Mapping)
+    ]
+    raw_score = mapping_record.get("score") if mapping_record else None
+    raw_confidence = mapping_record.get("confidence") if mapping_record else None
+    code_mapping = {
+        "status": mapping_status,
+        "mapping_type": (
+            _text(mapping_record.get("mapping_type")) if mapping_record else None
+        ),
+        "matched_keywords": (
+            [
+                keyword
+                for keyword in mapping_record.get("matched_keywords", [])
+                if isinstance(keyword, str)
+            ]
+            if mapping_record and isinstance(mapping_record.get("matched_keywords"), list)
+            else []
+        ),
+        "score": (
+            raw_score
+            if isinstance(raw_score, int) and not isinstance(raw_score, bool)
+            else None
+        ),
+        "confidence": (
+            float(raw_confidence)
+            if isinstance(raw_confidence, (int, float))
+            and not isinstance(raw_confidence, bool)
+            and math.isfinite(raw_confidence)
+            else None
+        ),
+        "candidate_location_count": len(mapping_locations),
+        "locations": mapping_locations,
+        "error": (
+            _text(mapping_analysis.get("error"))
+            if mapping_status == "ANALYSIS_FAILED"
+            else None
+        ),
+    }
+
     status = _assessment_status(assessment)
     raw_gaps = assessment.get("evidence_gaps") if assessment is not None else None
     evidence_gaps = (
@@ -435,6 +529,21 @@ def _requirement_report(
     )
     if status == "UNKNOWN" and evidence_gaps:
         explanation += " Verification gaps: " + " ".join(evidence_gaps)
+
+    verification_diagnostics = {
+        "final_verdict": status,
+        "associated_evidence_count": len(selected),
+        "functional_test_count": len(functional_results),
+        "functional_test_status_counts": test_status_counts,
+        "passed_test_count": test_status_counts["PASSED"],
+        "failed_test_count": test_status_counts["FAILED"],
+        "not_run_test_count": test_status_counts["NOT_RUN"],
+        "execution_error_count": test_status_counts["ERROR"],
+        "timeout_count": test_status_counts["TIMEOUT"],
+        "evidence_relationship_counts": relationship_counts,
+        "code_mapping": code_mapping,
+        "verdict_explanation": explanation,
+    }
 
     recommended_action = (
         _text(assessment.get("recommended_action"))
@@ -495,6 +604,7 @@ def _requirement_report(
         "static_analysis_findings": categories.get("static_analysis_findings", []),
         "security_findings": categories.get("security_findings", []),
         "semantic_findings": categories.get("semantic_findings", []),
+        "verification_diagnostics": verification_diagnostics,
         "evidence_gaps": evidence_gaps,
         "explanation": explanation,
         "fusion_explanation": (
@@ -518,6 +628,26 @@ def generate_report(
     assessment_items = _records(assessments, "assessments")
     metadata = dict(run_metadata or {})
     requirement_mappings = metadata.pop("requirement_mappings", {})
+    mapping_analysis = (
+        requirement_mappings
+        if isinstance(requirement_mappings, Mapping)
+        else None
+    )
+    mapping_records = (
+        mapping_analysis.get("mappings")
+        if mapping_analysis is not None
+        else None
+    )
+    mapping_by_requirement: dict[str, Mapping[str, Any]] = {}
+    if isinstance(mapping_records, list):
+        for mapping_record in mapping_records:
+            if not isinstance(mapping_record, Mapping):
+                continue
+            requirement_id = _text(mapping_record.get("requirement_id"))
+            if requirement_id is not None:
+                mapping_by_requirement.setdefault(requirement_id, mapping_record)
+    test_mappings = metadata.get("test_mappings", {})
+    test_coverage = metadata.get("test_coverage", [])
     analyzer_statuses = metadata.get("analyzer_statuses", {})
     assessments_by_id: dict[str, Mapping[str, Any]] = {}
     for assessment in assessment_items:
@@ -530,6 +660,8 @@ def generate_report(
             requirement,
             assessments_by_id.get(_text(requirement.get("requirement_id")) or ""),
             evidence_items,
+            mapping_by_requirement.get(_text(requirement.get("requirement_id")) or ""),
+            mapping_analysis,
         )
         for requirement in requirement_items
     ]
@@ -635,6 +767,22 @@ def generate_report(
         if requirement_count
         else None
     )
+    requirements_with_usable_evidence = 0
+    requirements_with_only_insufficient_evidence = 0
+    requirements_with_candidate_code_mappings = 0
+    for item in report_requirements:
+        diagnostics = item["verification_diagnostics"]
+        relationship_counts = diagnostics["evidence_relationship_counts"]
+        usable_count = sum(
+            relationship_counts[relationship]
+            for relationship in ("SUPPORTS", "CONTRADICTS", "PARTIALLY_SUPPORTS")
+        )
+        if usable_count:
+            requirements_with_usable_evidence += 1
+        elif diagnostics["associated_evidence_count"]:
+            requirements_with_only_insufficient_evidence += 1
+        if diagnostics["code_mapping"]["status"] == "CANDIDATE":
+            requirements_with_candidate_code_mappings += 1
     unknown_requirement_count = verdict_distribution["UNKNOWN"]
     known_requirement_count = requirement_count - unknown_requirement_count
     known_status_coverage = (
@@ -766,6 +914,10 @@ def generate_report(
         "requirements_with_evidence": requirements_with_evidence,
         "requirements_without_evidence": requirements_without_evidence,
         "evidence_coverage_percent": evidence_coverage,
+        "requirements_with_usable_evidence": requirements_with_usable_evidence,
+        "requirements_with_only_insufficient_evidence": (
+            requirements_with_only_insufficient_evidence
+        ),
         "known_requirement_count": known_requirement_count,
         "unknown_requirement_count": unknown_requirement_count,
         "known_status_coverage_percent": known_status_coverage,
@@ -779,11 +931,21 @@ def generate_report(
             for item in requirements_without_test_evidence
         ],
         "requirements_with_code_mapping": len(mapped_ids & known_requirement_ids),
+        "requirements_with_candidate_code_mappings": (
+            requirements_with_candidate_code_mappings
+        ),
         "unmapped_requirement_ids": sorted(unmapped_ids),
     }
     functional_status_distribution: dict[str, int] = {}
+    status_aliases = {
+        "PASS": "PASSED",
+        "FAIL": "FAILED",
+        "NOT_EXECUTED": "NOT_RUN",
+    }
     for evidence in evidence_by_category["functional_test_results"]:
-        status = _text(evidence.get("test_status")) or "UNKNOWN"
+        raw_status = _text(evidence.get("test_status"))
+        status = raw_status.upper() if raw_status is not None else "UNKNOWN"
+        status = status_aliases.get(status, status)
         functional_status_distribution[status] = (
             functional_status_distribution.get(status, 0) + 1
         )
@@ -794,6 +956,25 @@ def generate_report(
         "requirements_with_evidence": requirements_with_evidence,
         "requirements_without_evidence": len(requirements_without_evidence),
         "functional_test_count": len(evidence_by_category["functional_test_results"]),
+        "functional_tests_passed": functional_status_distribution.get("PASSED", 0),
+        "functional_tests_failed": functional_status_distribution.get("FAILED", 0),
+        "functional_tests_not_run": functional_status_distribution.get("NOT_RUN", 0),
+        "functional_test_execution_errors": functional_status_distribution.get("ERROR", 0),
+        "functional_test_timeouts": functional_status_distribution.get("TIMEOUT", 0),
+        "requirements_with_usable_evidence": requirements_with_usable_evidence,
+        "requirements_with_only_insufficient_evidence": (
+            requirements_with_only_insufficient_evidence
+        ),
+        "mapped_test_count": (
+            test_mappings.get("total_test_cases", 0)
+            if isinstance(test_mappings, Mapping)
+            else 0
+        ),
+        "test_mapping_coverage_percent": (
+            test_mappings.get("coverage_percent")
+            if isinstance(test_mappings, Mapping)
+            else None
+        ),
         "static_finding_count": len(evidence_by_category["static_analysis_findings"]),
         "security_finding_count": len(evidence_by_category["security_findings"]),
         "known_requirement_count": known_requirement_count,
@@ -833,6 +1014,8 @@ def generate_report(
         "verdict_distribution": verdict_distribution,
         "requirements": report_requirements,
         "requirement_mappings": _json_safe(requirement_mappings),
+        "test_mappings": _json_safe(test_mappings),
+        "test_coverage": _json_safe(test_coverage),
         "evidence": traceable_evidence,
         **evidence_by_category,
         "unmapped_requirements": unmapped_requirements,
@@ -1058,6 +1241,76 @@ def _requirement_mappings_html(value: Any) -> str:
     return "<ul>" + "".join(items) + "</ul>"
 
 
+def _test_mappings_html(value: Any, coverage: Any) -> str:
+    if not isinstance(value, Mapping):
+        return "<p>Test-to-requirement mapping was not returned by the pipeline.</p>"
+    mappings = value.get("mappings")
+    if not isinstance(mappings, list) or not mappings:
+        mapping_table = '<p class="empty">No test cases were supplied.</p>'
+    else:
+        rows: list[str] = []
+        for mapping in mappings:
+            if not isinstance(mapping, Mapping):
+                continue
+            requirement_ids = mapping.get("requirement_ids")
+            linked_ids = (
+                ", ".join(_html_escape(item) for item in requirement_ids)
+                if isinstance(requirement_ids, list) and requirement_ids
+                else "Unmapped"
+            )
+            rows.append(
+                "<tr>"
+                f"<td>{_html_escape(mapping.get('test_id'))}</td>"
+                f"<td>{linked_ids}</td>"
+                f"<td>{_html_escape(mapping.get('mapping_type'))}</td>"
+                f"<td>{_html_escape(mapping.get('confidence'))}</td>"
+                "</tr>"
+            )
+        mapping_table = (
+            '<div class="table-wrap"><table><thead><tr>'
+            "<th>Test ID</th><th>Candidate requirement IDs</th>"
+            "<th>Mapping type</th><th>Confidence</th>"
+            "</tr></thead><tbody>"
+            + "".join(rows)
+            + "</tbody></table></div>"
+        )
+
+    coverage_rows: list[str] = []
+    if isinstance(coverage, list):
+        for item in coverage:
+            if not isinstance(item, Mapping):
+                continue
+            test_ids = item.get("test_ids")
+            rendered_ids = (
+                ", ".join(_html_escape(test_id) for test_id in test_ids)
+                if isinstance(test_ids, list) and test_ids
+                else "None"
+            )
+            coverage_rows.append(
+                "<tr>"
+                f"<td>{_html_escape(item.get('requirement_id'))}</td>"
+                f"<td>{_html_escape(item.get('mapping_status'))}</td>"
+                f"<td>{rendered_ids}</td>"
+                "</tr>"
+            )
+    coverage_table = (
+        '<div class="table-wrap"><table><thead><tr>'
+        "<th>Requirement ID</th><th>Coverage mapping</th><th>Test IDs</th>"
+        "</tr></thead><tbody>"
+        + "".join(coverage_rows)
+        + "</tbody></table></div>"
+        if coverage_rows
+        else '<p class="empty">No requirement coverage records are available.</p>'
+    )
+    return (
+        f"<p>Candidate coverage: {_html_escape(value.get('coverage_percent', 0))}% "
+        f"({_html_escape(value.get('total_test_cases', 0))} test cases).</p>"
+        + mapping_table
+        + "<h3>Requirement-level test coverage</h3>"
+        + coverage_table
+    )
+
+
 def generate_html_report(
     requirements: Any,
     evidence_records: Any,
@@ -1100,13 +1353,17 @@ def generate_html_report(
         f"<td>{_html_escape(item['description'])}</td>"
         f'<td><span class="badge status-{_html_escape(item["status"].lower())}">'
         f"{_html_escape(item['status'])}</span></td>"
-        f"<td>{len(item['functional_test_results'])}</td>"
-        f"<td>{len(item['supporting_evidence']) + len(item['contradicting_evidence']) + len(item['insufficient_evidence'])}</td>"
+        f"<td>{item['verification_diagnostics']['functional_test_count']}</td>"
+        f"<td>{item['verification_diagnostics']['passed_test_count']}</td>"
+        f"<td>{item['verification_diagnostics']['failed_test_count']}</td>"
+        f"<td>{item['verification_diagnostics']['not_run_test_count']}</td>"
+        f"<td>{item['verification_diagnostics']['associated_evidence_count']}</td>"
+        f"<td>{item['verification_diagnostics']['code_mapping']['candidate_location_count']}</td>"
         "</tr>"
         for item in report["requirements"]
     )
     if not requirement_rows:
-        requirement_rows = '<tr><td colspan="6" class="empty">No atomic requirements were supplied.</td></tr>'
+        requirement_rows = '<tr><td colspan="10" class="empty">No atomic requirements were supplied.</td></tr>'
 
     requirement_details = []
     category_sections = (
@@ -1117,6 +1374,40 @@ def generate_html_report(
     )
     for requirement in report["requirements"]:
         status = requirement["status"]
+        diagnostics = requirement["verification_diagnostics"]
+        test_counts = diagnostics["functional_test_status_counts"]
+        mapping = diagnostics["code_mapping"]
+        mapping_locations = [
+            f"{location.get('qualified_name') or location.get('name') or 'unknown'}"
+            + (
+                f" (line {location['line']})"
+                if location.get("line") is not None
+                else ""
+            )
+            for location in mapping["locations"]
+        ]
+        mapping_summary = (
+            f"{mapping['status']}: "
+            + (", ".join(mapping_locations) if mapping_locations else "no candidate locations")
+        )
+        if mapping["error"]:
+            mapping_summary += f" ({mapping['error']})"
+        relation_counts = diagnostics["evidence_relationship_counts"]
+        diagnostics_html = (
+            "<section><h4>Verification diagnostics</h4><ul>"
+            f"<li>Associated evidence records: {diagnostics['associated_evidence_count']}</li>"
+            f"<li>Functional tests: {diagnostics['functional_test_count']} total; "
+            f"{test_counts['PASSED']} passed, {test_counts['FAILED']} failed, "
+            f"{test_counts['NOT_RUN']} not run, {test_counts['ERROR']} execution errors, "
+            f"{test_counts['TIMEOUT']} timed out.</li>"
+            f"<li>Evidence relationships: supports {relation_counts['SUPPORTS']}, "
+            f"contradicts {relation_counts['CONTRADICTS']}, "
+            f"partially supports {relation_counts['PARTIALLY_SUPPORTS']}, "
+            f"insufficient {relation_counts['INSUFFICIENT']}.</li>"
+            f"<li>Code mapping (candidate only): {_html_escape(mapping_summary)}; "
+            f"matched keywords: {_html_escape(', '.join(mapping['matched_keywords']) or 'none')}.</li>"
+            "</ul></section>"
+        )
         evidence_sections = "".join(
             "<details><summary>"
             f"{title} ({len(requirement[key])})</summary>"
@@ -1145,6 +1436,7 @@ def generate_html_report(
             f"<p>{_html_escape(requirement['explanation'])}</p>"
             f"<p><strong>Recommended next action:</strong> "
             f"{_html_escape(requirement['recommended_developer_action'])}</p>"
+            f"{diagnostics_html}"
             f"<section><h4>Evidence gaps</h4>{gaps}</section>"
             f"{evidence_sections}</article>"
         )
@@ -1224,6 +1516,10 @@ def generate_html_report(
     ) or '<li class="empty">None recorded.</li>'
 
     mappings_html = _requirement_mappings_html(report["requirement_mappings"])
+    test_mappings_html = _test_mappings_html(
+        report["test_mappings"],
+        report["test_coverage"],
+    )
     return (
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
@@ -1294,7 +1590,9 @@ def generate_html_report(
         f"<p><strong>Analysis status:</strong> {_html_escape(summary['analysis_status'])}</p>"
         f"<p><strong>Trust score method:</strong> {_html_escape(report['trust_score_note'])}</p>"
         f"<p>{summary['requirements_with_evidence']} of {summary['requirement_count']} "
-        "requirements have associated evidence; this is evidence coverage, not a correctness score.</p>"
+        f"requirements have associated evidence; {summary['requirements_with_usable_evidence']} have "
+        "supporting, contradicting, or partial relationships. Associated evidence can be insufficient, "
+        "such as a test that was not run; these counts are not a correctness score.</p>"
         '<div class="split"><div><h3>Requirement verdict distribution</h3>'
         '<div class="table-wrap"><table><thead><tr><th>Verdict</th><th>Count</th></tr></thead><tbody>'
         + verdict_rows
@@ -1302,13 +1600,16 @@ def generate_html_report(
         '<div class="table-wrap"><table><tbody>'
         f"<tr><th>Total requirements</th><td>{coverage['requirement_count']}</td></tr>"
         f"<tr><th>With associated evidence</th><td>{coverage['requirements_with_evidence']}</td></tr>"
+        f"<tr><th>With usable evidence relationships</th><td>{coverage['requirements_with_usable_evidence']}</td></tr>"
+        f"<tr><th>With only insufficient evidence</th><td>{coverage['requirements_with_only_insufficient_evidence']}</td></tr>"
         f"<tr><th>Without associated evidence</th><td>{coverage['requirements_without_evidence']}</td></tr>"
         f"<tr><th>With functional tests</th><td>{coverage['requirements_with_functional_tests']}</td></tr>"
         f"<tr><th>With code mapping</th><td>{coverage['requirements_with_code_mapping']}</td></tr>"
         "</tbody></table></div></div></div></section>"
         '<section class="panel"><h2>Extracted atomic requirements</h2>'
         '<div class="table-wrap"><table><thead><tr><th>ID</th><th>Category</th>'
-        "<th>Requirement</th><th>Verdict</th><th>Tests</th><th>Evidence</th>"
+        "<th>Requirement</th><th>Verdict</th><th>Tests</th><th>Passed</th>"
+        "<th>Failed</th><th>Not run</th><th>Evidence</th><th>Code candidates</th>"
         "</tr></thead><tbody>"
         + requirement_rows
         + "</tbody></table></div></section>"
@@ -1322,6 +1623,9 @@ def generate_html_report(
         '<section class="panel"><h2>Functional test results</h2>'
         f"<p>{_html_escape(summary['functional_test_status_distribution'])}</p>"
         + _evidence_table(report["functional_test_results"], functional=True)
+        + "</section>"
+        '<section class="panel"><h2>Test-to-requirement mapping and coverage</h2>'
+        + test_mappings_html
         + "</section>"
         '<section class="panel"><h2>Static analysis findings</h2>'
         + _evidence_table(report["static_analysis_findings"])

@@ -603,8 +603,7 @@ class SandboxPolicyTests(unittest.TestCase):
         self.assertEqual(result["status"], "NOT_RUN")
         self.assertEqual(
             status["reason"],
-            "Isolated code execution is unavailable on this service; "
-            "submitted tests will be marked NOT_RUN.",
+            "The Bubblewrap isolation probe failed; submitted tests will not run.",
         )
 
     def test_function_outputs_are_bounded_per_verification(self) -> None:

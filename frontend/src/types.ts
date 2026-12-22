@@ -23,6 +23,46 @@ export interface CodeLocation {
   node_type: string;
   name: string;
   line: number;
+  end_line?: number | null;
+  file_path?: string;
+  qualified_name?: string;
+  docstring?: string;
+  identifiers?: string[];
+  column?: number | null;
+  end_column?: number | null;
+}
+
+export interface ExtractedRequirement {
+  requirement_id: string;
+  original_text: string;
+  atomic_text: string;
+  priority: "HIGH" | "MEDIUM" | "LOW";
+  is_ambiguous: boolean;
+  ambiguity_reason: string | null;
+  keywords: string[];
+  index: number;
+}
+
+export interface RequirementExtraction {
+  original_input: string;
+  requirements: ExtractedRequirement[];
+  total_requirements: number;
+  ambiguous_count: number;
+  error: string | null;
+}
+
+export interface CodeAnalysisResult {
+  extraction: RequirementExtraction;
+  ast_analysis: ASTAnalysisResult;
+  requirement_mappings: RequirementMappingResult;
+  requirements_without_code_mappings: ExtractedRequirement[];
+}
+
+export interface ASTAnalysisResult {
+  file_path: string;
+  parsed: boolean;
+  error: string | null;
+  locations: CodeLocation[];
 }
 
 export interface RequirementMapping {
@@ -30,6 +70,8 @@ export interface RequirementMapping {
   locations: CodeLocation[];
   matched_keywords: string[];
   score: number;
+  confidence?: number;
+  mapping_type?: "candidate";
   has_evidence: boolean;
 }
 
@@ -54,7 +96,7 @@ export interface Evidence {
   line_start: number | null;
   line_end: number | null;
   severity: string | null;
-  confidence?: string | null;
+  confidence?: string | number | null;
   sub_requirement_id?: string | null;
   test_id?: string | null;
   tool_finding?: Record<string, unknown>;
@@ -92,9 +134,47 @@ export interface AnalyzerSummary {
   mapping_count?: number;
   unmapped_requirement_count?: number;
   location_count?: number;
+  test_case_count?: number;
+  explicitly_covered_requirement_count?: number;
+  candidate_covered_requirement_count?: number;
+  uncovered_requirement_count?: number;
+  coverage_percent?: number;
+  test_mapping_coverage_percent?: number | null;
+  mapped_test_count?: number;
   finding_status?: string;
   errors?: string[];
   warnings?: string[];
+}
+
+export interface TestRequirementMapping {
+  test_id: string;
+  requirement_ids: string[];
+  mapping_type: "explicit" | "inferred" | "unmapped";
+  matched_keywords: string[];
+  confidence: number;
+}
+
+export interface RequirementTestCoverage {
+  requirement_id: string;
+  test_ids: string[];
+  explicit_test_ids: string[];
+  inferred_candidate_test_ids: string[];
+  mapping_status: "explicit_reference" | "candidate_only" | "uncovered";
+}
+
+export interface TestRequirementMappingResult {
+  total_requirements: number;
+  total_test_cases: number;
+  mappings: TestRequirementMapping[];
+  requirements_to_tests: Record<string, string[]>;
+  tests_to_requirements: Record<string, string[]>;
+  coverage: RequirementTestCoverage[];
+  explicitly_referenced_requirement_ids: string[];
+  candidate_only_requirement_ids: string[];
+  covered_requirement_ids: string[];
+  uncovered_requirement_ids: string[];
+  coverage_ratio: number;
+  coverage_percent: number;
 }
 
 export interface VerificationResult {
@@ -102,6 +182,12 @@ export interface VerificationResult {
   report_id: string;
   status: string;
   project_name: string;
+  extraction: RequirementExtraction;
+  ast_analysis: ASTAnalysisResult;
+  requirements_without_code_mappings: ExtractedRequirement[];
+  test_mappings: TestRequirementMappingResult;
+  test_coverage: RequirementTestCoverage[];
+  report: ReportDocument;
   analyzer_summaries: Record<string, AnalyzerSummary>;
   raw_analyzer_results: {
     functional: TestResult[];
@@ -146,6 +232,8 @@ export interface ReportDocument {
     functional_test_count: number;
     static_finding_count: number;
     security_finding_count: number;
+    mapped_test_count?: number;
+    test_mapping_coverage_percent?: number | null;
     verdict_distribution: Record<RequirementStatus, number>;
     functional_test_status_distribution: Record<string, number>;
     error_count: number;
@@ -156,12 +244,21 @@ export interface ReportDocument {
     requirements_with_evidence: number;
     requirements_without_evidence: string[];
     evidence_coverage_percent: number | null;
+    known_requirement_count?: number;
+    unknown_requirement_count?: number;
+    known_status_coverage_percent?: number | null;
+    contradictory_finding_count?: number;
     requirements_with_functional_tests: number;
     requirements_without_test_evidence: string[];
     requirements_with_code_mapping: number;
     unmapped_requirement_ids: string[];
   };
   verdict_distribution?: Record<RequirementStatus, number>;
+  contradictory_finding_count?: number;
+  known_requirement_count?: number;
+  unknown_requirement_count?: number;
+  known_status_coverage_percent?: number | null;
+  known_evidence_coverage_percent?: number | null;
   requirements?: {
     requirement_id: string;
     index?: number | null;
@@ -218,6 +315,8 @@ export interface ReportDocument {
     basis: string;
   }[];
   requirement_mappings?: RequirementMappingResult;
+  test_mappings?: TestRequirementMappingResult;
+  test_coverage?: RequirementTestCoverage[];
   trust_score?: number | null;
   trust_score_note?: string;
 }

@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
-  BadgeCheck,
   Clock3,
   Code2,
   FileCheck2,
@@ -22,10 +21,7 @@ export function DashboardPage({
 }) {
   const recent = history.slice(0, 5);
   const completed = history.length;
-  const satisfied = history.filter((item) => item.status === "SATISFIED").length;
-  const attention = history.filter((item) =>
-    ["NOT_SATISFIED", "PARTIALLY_SATISFIED"].includes(item.status),
-  ).length;
+  const scoredRuns = history.filter((item) => item.trustScore != null).length;
   const latestScore = history[0]?.trustScore;
 
   return (
@@ -50,17 +46,17 @@ export function DashboardPage({
           tone="neutral"
         />
         <SummaryCard
-          icon={<BadgeCheck size={17} />}
-          label="Fully satisfied runs"
-          value={satisfied}
-          detail={completed ? "All assessed requirements satisfied" : "Results appear after a run"}
+          icon={<ListChecks size={17} />}
+          label="Latest requirement count"
+          value={history[0]?.requirementCount ?? 0}
+          detail={completed ? "From the most recent verification" : "Results appear after a run"}
           tone="green"
         />
         <SummaryCard
           icon={<ShieldAlert size={17} />}
-          label="Runs needing review"
-          value={attention}
-          detail={completed ? "Partial or unmet requirements" : "No results to review"}
+          label="Runs with known outcomes"
+          value={scoredRuns}
+          detail={completed ? "Trust scores returned by the backend" : "No results to review"}
           tone="amber"
         />
         <SummaryCard

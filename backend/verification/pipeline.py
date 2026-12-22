@@ -46,7 +46,8 @@ from typing import Any
 
 from backend.evidence.fusion import assess_requirements
 from backend.evidence.normalizer import normalize_evidence
-from backend.mapping.ast_mapper import map_requirements_to_code
+from backend.mapping.ast_mapper import map_requirements_to_code_result
+from backend.mapping.test_mapper import map_tests_to_requirements_result
 from backend.reports.report_generator import (
     generate_html_report,
     generate_json_report,
@@ -429,7 +430,7 @@ def run_pipeline(
     errors: list[str] = []
     try:
         source_text = source_path.read_text(encoding="utf-8")
-        mapping_result = map_requirements_to_code(
+        mapping_result = map_requirements_to_code_result(
             source_text,
             [
                 AtomicRequirement(
@@ -442,7 +443,8 @@ def run_pipeline(
                 )
                 for index, requirement in enumerate(requirement_records)
             ],
-        )
+            file_path=str(source_path),
+        ).model_dump()
         mapping_status = "COMPLETED" if mapping_result["parsed"] else "FAILED"
         if not mapping_result["parsed"]:
             errors.append(
@@ -464,6 +466,26 @@ def run_pipeline(
         "mapping_count": len(mapping_result["mappings"]),
         "unmapped_requirement_count": len(mapping_result["unmapped_requirement_ids"]),
         "location_count": len(mapping_result["locations"]),
+    }
+
+    test_mapping_result = map_tests_to_requirements_result(
+        test_case_records,
+        requirement_records,
+    )
+    test_mapping = test_mapping_result.model_dump()
+    summaries["test_mapping"] = {
+        "status": "COMPLETED",
+        "test_case_count": test_mapping_result.total_test_cases,
+        "explicitly_covered_requirement_count": len(
+            test_mapping_result.explicitly_referenced_requirement_ids,
+        ),
+        "candidate_covered_requirement_count": len(
+            test_mapping_result.candidate_only_requirement_ids,
+        ),
+        "uncovered_requirement_count": len(
+            test_mapping_result.uncovered_requirement_ids,
+        ),
+        "coverage_percent": test_mapping_result.coverage_percent,
     }
 
     if not source_path.is_file():
@@ -513,15 +535,33 @@ def run_pipeline(
             static_findings=static_findings,
             security_findings=security_results,
         )
+        summaries["evidence_normalization"] = {
+            "status": "COMPLETED",
+            "evidence_record_count": len(normalized),
+        }
     except Exception as exc:
         normalized = []
-        errors.append(f"evidence normalization: {type(exc).__name__}: {exc}")
+        summaries["evidence_normalization"] = {
+            "status": "FAILED",
+            "error_type": type(exc).__name__,
+            "error": f"Evidence normalization failed ({type(exc).__name__}).",
+        }
+        errors.append(f"evidence normalization failed ({type(exc).__name__}).")
 
     try:
         assessments = assess_requirements(requirement_records, normalized)
+        summaries["evidence_fusion"] = {
+            "status": "COMPLETED",
+            "assessment_count": len(assessments),
+        }
     except Exception as exc:
         assessments = []
-        errors.append(f"evidence fusion: {type(exc).__name__}: {exc}")
+        summaries["evidence_fusion"] = {
+            "status": "FAILED",
+            "error_type": type(exc).__name__,
+            "error": f"Evidence fusion failed ({type(exc).__name__}).",
+        }
+        errors.append(f"evidence fusion failed ({type(exc).__name__}).")
 
     report_metadata = {
         "project_id": config.get("project_id"),
@@ -532,6 +572,8 @@ def run_pipeline(
         "analysis_status": "COMPLETED_WITH_ERRORS" if errors else "COMPLETED",
         "analyzer_statuses": summaries,
         "requirement_mappings": mapping_result,
+        "test_mappings": test_mapping,
+        "test_coverage": test_mapping["coverage"],
         "errors": errors,
         "warnings": warnings,
     }
@@ -574,6 +616,8 @@ def run_pipeline(
         "analyzer_summaries": summaries,
         "raw_analyzer_results": raw_output,
         "requirement_mappings": mapping_result,
+        "test_mappings": test_mapping,
+        "test_coverage": test_mapping["coverage"],
         "normalized_evidence": normalized,
         "requirement_assessments": assessments,
         "json_report_path": json_report_path,

@@ -1,6 +1,95 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "./api";
 
+function validExtraction() {
+  return {
+    original_input: "Sort the values.",
+    requirements: [
+      {
+        requirement_id: "REQ-001",
+        original_text: "Sort the values.",
+        atomic_text: "Sort the values.",
+        priority: "MEDIUM",
+        is_ambiguous: false,
+        ambiguity_reason: null,
+        keywords: ["sort", "values"],
+        index: 1,
+      },
+    ],
+    total_requirements: 1,
+    ambiguous_count: 0,
+    error: null,
+  };
+}
+
+function validTestMappings() {
+  return {
+    total_requirements: 1,
+    total_test_cases: 0,
+    mappings: [],
+    requirements_to_tests: { "REQ-001": [] },
+    tests_to_requirements: {},
+    coverage: [
+      {
+        requirement_id: "REQ-001",
+        test_ids: [],
+        explicit_test_ids: [],
+        inferred_candidate_test_ids: [],
+        mapping_status: "uncovered",
+      },
+    ],
+    explicitly_referenced_requirement_ids: [],
+    candidate_only_requirement_ids: [],
+    covered_requirement_ids: [],
+    uncovered_requirement_ids: ["REQ-001"],
+    coverage_ratio: 0,
+    coverage_percent: 0,
+  };
+}
+
+function validCodeAnalysis() {
+  const location = {
+    node_type: "function",
+    name: "sort_values",
+    line: 1,
+    end_line: 2,
+    file_path: "submission.py",
+    qualified_name: "sort_values",
+    docstring: "Sort values in descending order.",
+    identifiers: ["sort_values", "sorted"],
+    column: 0,
+    end_column: 40,
+  };
+  return {
+    extraction: validExtraction(),
+    ast_analysis: {
+      file_path: "submission.py",
+      parsed: true,
+      error: null,
+      locations: [location],
+    },
+    requirement_mappings: {
+      parsed: true,
+      error: null,
+      file_path: "submission.py",
+      locations: [location],
+      mappings: [
+        {
+          requirement_id: "REQ-001",
+          locations: [location],
+          matched_keywords: ["sort", "values"],
+          score: 2,
+          confidence: 1,
+          mapping_type: "candidate",
+          has_evidence: true,
+        },
+      ],
+      unmapped_requirement_ids: [],
+    },
+    requirements_without_code_mappings: [],
+  };
+}
+
 function validVerificationResult() {
   const mapping = {
     parsed: true,
@@ -14,11 +103,18 @@ function validVerificationResult() {
     report_id: "a".repeat(32),
     status: "completed",
     project_name: "sample",
+    extraction: validExtraction(),
+    ast_analysis: { file_path: "submission.py", parsed: true, error: null, locations: [] },
+    requirements_without_code_mappings: [],
+    test_mappings: validTestMappings(),
+    test_coverage: validTestMappings().coverage,
+    report: validReport(),
     analyzer_summaries: {
       functional: { status: "COMPLETED" },
       static: { status: "COMPLETED" },
       security: { status: "COMPLETED" },
       mapping: { status: "COMPLETED" },
+      test_mapping: { status: "COMPLETED", test_case_count: 0 },
     },
     raw_analyzer_results: {
       functional: [],
@@ -125,13 +221,16 @@ afterEach(() => {
 });
 
 describe("TrustCode API client", () => {
+  it("uses a versioned API base URL", () => {
+    expect(api.baseUrl).toMatch(/\/api\/v1$/);
+  });
+
   it("requests and returns the live backend health response", async () => {
     const health = {
-      status: "healthy",
-      api: "available",
-      pipeline: "available",
+      backend_status: "healthy",
+      application_name: "TrustCode",
+      available_modules: ["requirement_extraction", "evidence_fusion"],
       authentication_required: false,
-      sandbox_available: false,
       code_execution: {
         enabled: false,
         operational: false,
@@ -150,8 +249,64 @@ describe("TrustCode API client", () => {
 
     await expect(api.health()).resolves.toEqual(health);
     expect(fetchMock).toHaveBeenCalledWith(
-      `${api.baseUrl}/api/health`,
+      `${api.baseUrl}/health`,
       expect.objectContaining({ headers: { Accept: "application/json" } }),
+    );
+  });
+
+  it("calls the requirement extraction endpoint and validates its response", async () => {
+    const result = validExtraction();
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(result), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(api.extractRequirements(result.original_input)).resolves.toEqual(result);
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${api.baseUrl}/requirements/extract`,
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ requirements: result.original_input }),
+      }),
+    );
+  });
+
+  it("rejects malformed requirement extraction responses", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ requirements: "not an array" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
+    );
+
+    await expect(api.extractRequirements("Sort values.")).rejects.toThrow(
+      "incomplete or invalid requirement extraction response",
+    );
+  });
+
+  it("calls code analysis and validates AST and candidate mapping data", async () => {
+    const result = validCodeAnalysis();
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(result), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(api.analyzeCode({
+      requirements: result.extraction.original_input,
+      source_code: "def sort_values(values): return sorted(values)\n",
+    })).resolves.toEqual(result);
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${api.baseUrl}/analyze`,
+      expect.objectContaining({ method: "POST" }),
     );
   });
 
@@ -174,7 +329,7 @@ describe("TrustCode API client", () => {
     await api.analyze(payload);
 
     expect(fetchMock).toHaveBeenCalledWith(
-      `${api.baseUrl}/api/analyze`,
+      `${api.baseUrl}/verify`,
       expect.objectContaining({
         method: "POST",
         headers: {
@@ -184,6 +339,49 @@ describe("TrustCode API client", () => {
         body: JSON.stringify(payload),
       }),
     );
+  });
+
+  it("accepts each of the four backend verification statuses", async () => {
+    const statuses = [
+      "SATISFIED",
+      "PARTIALLY_SATISFIED",
+      "NOT_SATISFIED",
+      "UNKNOWN",
+    ] as const;
+    const requirementAssessments = statuses.map((status, index) => ({
+      requirement_id: `REQ-00${index + 1}`,
+      description: `Requirement ${index + 1}`,
+      status,
+      supporting_evidence_ids: [],
+      contradicting_evidence_ids: [],
+      partially_supporting_evidence_ids: [],
+      insufficient_evidence_ids: [],
+      explanation: "Status supplied by the backend.",
+      evidence_gaps: [],
+      recommended_action: "Review evidence.",
+    }));
+    const result = {
+      ...validVerificationResult(),
+      requirement_assessments: requirementAssessments,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify(result), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
+    );
+
+    await expect(api.analyze({
+      project_name: "sample",
+      requirements: "Four outcomes.",
+      source_code: "pass\n",
+      test_cases: [],
+    })).resolves.toMatchObject({
+      requirement_assessments: requirementAssessments,
+    });
   });
 
   it("sends a session bearer token with authenticated requests", async () => {
@@ -204,7 +402,7 @@ describe("TrustCode API client", () => {
     });
 
     expect(fetchMock).toHaveBeenCalledWith(
-      `${api.baseUrl}/api/analyze`,
+      `${api.baseUrl}/verify`,
       expect.objectContaining({
         headers: {
           Accept: "application/json",
@@ -229,7 +427,7 @@ describe("TrustCode API client", () => {
     expect(htmlReport).toBe("<html>report</html>");
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
-      `${api.baseUrl}/api/reports/report-1/json`,
+      `${api.rootUrl}/api/reports/report-1/json`,
       expect.objectContaining({
         headers: {
           Accept: "application/json",
@@ -239,7 +437,7 @@ describe("TrustCode API client", () => {
     );
     expect(fetchMock).toHaveBeenNthCalledWith(
       2,
-      `${api.baseUrl}/api/reports/report-1/html`,
+      `${api.rootUrl}/api/reports/report-1/html`,
       expect.objectContaining({
         headers: {
           Accept: "text/html",
@@ -333,5 +531,14 @@ describe("TrustCode API client", () => {
     await expect(api.health()).rejects.toThrow(
       "TrustCode could not reach the analysis service. Check your connection or try again shortly.",
     );
+  });
+
+  it("reports a distinct timeout message when the API request expires", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new DOMException("expired", "TimeoutError")),
+    );
+
+    await expect(api.health()).rejects.toThrow("request exceeded the client time limit");
   });
 });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Navigate,
   Route,
@@ -35,6 +35,7 @@ export default function App() {
   const [submittedPayload, setSubmittedPayload] = useState<VerifyPayload | null>(null);
   const [restoreDraft, setRestoreDraft] = useState(false);
   const [startedAt, setStartedAt] = useState<number | null>(null);
+  const verificationInFlight = useRef(false);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -85,7 +86,7 @@ export default function App() {
       projectName: result.project_name,
       createdAt: new Date().toISOString(),
       requirementCount: result.requirement_assessments.length,
-      status: summarizeStatus(result),
+      status: result.status.toUpperCase(),
       trustScore: result.trust_score ?? null,
     };
     const saved = saveHistoryItem(item);
@@ -103,6 +104,8 @@ export default function App() {
   }, []);
 
   async function submitVerification(payload: VerifyPayload) {
+    if (verificationInFlight.current) return;
+    verificationInFlight.current = true;
     setSubmittedPayload(payload);
     setRunning(true);
     setProgressError(null);
@@ -118,6 +121,7 @@ export default function App() {
         error instanceof Error ? error.message : "Verification request failed.",
       );
     } finally {
+      verificationInFlight.current = false;
       setRunning(false);
     }
   }
@@ -340,15 +344,4 @@ function ReportRoute({
     analysisId={entry?.analysisId}
     authenticationRevision={authenticationRevision}
   />;
-}
-
-function summarizeStatus(result: VerificationResult) {
-  const statuses = result.requirement_assessments.map((item) => item.status);
-  if (statuses.length === 0) return "UNKNOWN";
-  if (statuses.every((status) => status === "SATISFIED")) return "SATISFIED";
-  if (statuses.some((status) => status === "NOT_SATISFIED")) return "NOT_SATISFIED";
-  if (statuses.some((status) => status === "PARTIALLY_SATISFIED")) {
-    return "PARTIALLY_SATISFIED";
-  }
-  return "UNKNOWN";
 }

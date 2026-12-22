@@ -150,7 +150,7 @@ export function ReportsPage({
               <div className="report-summary-heading">
                 <div className="report-file-icon"><FileJson2 size={20} /></div>
                 <div><span>JSON REPORT · SCHEMA {report.report_schema_version ?? "—"}</span><strong>{projectName ?? report.project_name ?? report.project_id ?? "Verification run"}</strong><small>{report.run_datetime ? new Date(report.run_datetime).toLocaleString() : "Run date unavailable"} · {report.requirements?.length ?? 0} requirements</small></div>
-                <StatusBadge status={selectedHistory?.status ?? summarizeReport(report)} />
+                <StatusBadge status={selectedHistory?.status ?? report.analysis_summary?.analysis_status ?? "COMPLETED"} />
                 <div className="report-trust-score">
                   <small>Trust score</small>
                   <strong>{report.trust_score == null ? "N/A" : `${report.trust_score}/100`}</strong>
@@ -312,15 +312,6 @@ export function ReportsPage({
 
 function ReportCount({ label, value }: { label: string; value: number | string }) {
   return <div><strong>{value}</strong><span>{label}</span></div>;
-}
-
-function summarizeReport(report: ReportDocument) {
-  const statuses = report.requirements?.map((item) => item.status) ?? [];
-  if (!statuses.length) return "UNKNOWN";
-  if (statuses.every((item) => item === "SATISFIED")) return "SATISFIED";
-  if (statuses.includes("NOT_SATISFIED")) return "NOT_SATISFIED";
-  if (statuses.includes("PARTIALLY_SATISFIED")) return "PARTIALLY_SATISFIED";
-  return "UNKNOWN";
 }
 
 function formatDate(value: string) {
